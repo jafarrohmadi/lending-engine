@@ -7,7 +7,7 @@ interface LoginPageProps {
   onOpenLanding: () => void;
 }
 
-const DOMAIN = 'lending.example.com';
+const DOMAIN = 'crediq.id';
 
 const DEMO_ROLES: Array<{
   role: AuthUser['role'];

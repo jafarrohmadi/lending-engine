@@ -139,6 +139,29 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
             </div>
           </div>
         ))}
+
+        {/* Skeleton Crew Connected Applications */}
+        <div>
+          <div className="px-2.5 mb-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 dark:text-slate-500">
+            Skeleton Apps
+          </div>
+          <div className="space-y-1">
+            <a
+              href="/bnpl/"
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-black/[0.035] dark:hover:bg-white/[0.04] hover:text-[#0F172A] dark:hover:text-slate-200 transition-all"
+            >
+              <span className="truncate">App 1 · KiraPay BNPL</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-60 shrink-0" />
+            </a>
+            <a
+              href="/vcc/"
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-black/[0.035] dark:hover:bg-white/[0.04] hover:text-[#0F172A] dark:hover:text-slate-200 transition-all"
+            >
+              <span className="truncate">App 2 · VaultCard VCC</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-60 shrink-0" />
+            </a>
+          </div>
+        </div>
       </nav>
 
       {/* Footer: Mode Switcher + Signed-In User + Quick Links */}

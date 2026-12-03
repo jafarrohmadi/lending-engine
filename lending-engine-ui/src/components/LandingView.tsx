@@ -49,14 +49,17 @@ export const LandingView: React.FC<LandingViewProps> = ({
           </div>
 
           <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-600 dark:text-slate-400">
-            <a href="#deliverables" className="hover:text-[#0F172A] dark:hover:text-white transition-colors">
-              Deliverables
+            <a href="#apps" className="hover:text-[#0F172A] dark:hover:text-white transition-colors">
+              Live Apps
+            </a>
+            <a href="/bnpl/" className="hover:text-amber-700 dark:hover:text-amber-400 transition-colors">
+              App 1: BNPL
+            </a>
+            <a href="/vcc/" className="hover:text-[#2563EB] dark:hover:text-blue-400 transition-colors">
+              App 2: VCC
             </a>
             <a href="#architecture" className="hover:text-[#0F172A] dark:hover:text-white transition-colors">
               Architecture
-            </a>
-            <a href="#ownership" className="hover:text-[#0F172A] dark:hover:text-white transition-colors">
-              Ownership Model
             </a>
             <a
               href="/docs"
@@ -65,7 +68,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               className="inline-flex items-center gap-1.5 text-[#2563EB] dark:text-blue-400 hover:underline"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Swagger API (/docs)</span>
+              <span>API Docs</span>
             </a>
           </nav>
 
@@ -109,14 +112,28 @@ export const LandingView: React.FC<LandingViewProps> = ({
               control.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 onClick={onLaunchConsole}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:hover:bg-slate-200 text-white dark:text-[#111827] text-sm font-semibold transition-colors"
               >
-                <span>Open Demo Console</span>
+                <span>Open Ops Console</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+              <a
+                href="/bnpl/"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 hover:border-amber-400 text-sm font-semibold text-amber-800 dark:text-amber-300 transition-colors"
+              >
+                <span>App 1: BNPL</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href="/vcc/"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 hover:border-blue-400 text-sm font-semibold text-blue-800 dark:text-blue-300 transition-colors"
+              >
+                <span>App 2: Corporate VCC</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
               <a
                 href="/docs"
                 target="_blank"
@@ -124,8 +141,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#242938] hover:border-slate-400 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
               >
                 <BookOpen className="w-4 h-4 text-[#2563EB]" />
-                <span>Inspect OpenAPI Spec</span>
-                <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />
+                <span>API Docs</span>
               </a>
             </div>
 

@@ -82,7 +82,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
   const [prodRes, accRes, journalRes, colRes] = await Promise.allSettled([
     getJson(config, '/api/v1/products'),
     getJson(config, '/api/v1/credit-accounts'),
-    getJson(config, '/api/v1/journal-entries'),
+    getJson(config, `/api/v1/journal-entries?company_id=${encodeURIComponent(config.companyId)}`),
     getJson(config, '/api/v1/collections'),
   ]);
 
