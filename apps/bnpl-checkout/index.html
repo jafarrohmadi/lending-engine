@@ -131,7 +131,7 @@
     ];
 
     const PLANS = [
-      { id: 'bullet-30', label: 'Pay in 30 Days', sub: 'BULLET · 18% p.a.', structure: 'BULLET', tenor: 1, rate: '0.18', interestType: 'FLAT' },
+      { id: 'bullet-30', label: 'Pay in 30 Days', sub: 'BULLET_REPAYMENT · 18% p.a.', structure: 'BULLET_REPAYMENT', tenor: 1, rate: '0.18', interestType: 'FLAT' },
       { id: 'inst-3', label: '3x Monthly', sub: 'INSTALLMENT · 24% p.a.', structure: 'INSTALLMENT', tenor: 3, rate: '0.24', interestType: 'DECLINING' },
       { id: 'inst-6', label: '6x Monthly', sub: 'INSTALLMENT · 24% p.a.', structure: 'INSTALLMENT', tenor: 6, rate: '0.24', interestType: 'DECLINING' },
     ];
@@ -215,6 +215,8 @@
         processing_fee_value: '0.015',
         processing_fee_type: 'PERCENTAGE',
         processing_fee_frequency: 'UPFRONT',
+        minimum_payment_percentage: '0',
+        overpayment_handling: 'PRINCIPAL_REDUCTION',
         arrears_tolerance_period: 2,
         default_dpd_threshold: 90,
         days_in_year: '360',

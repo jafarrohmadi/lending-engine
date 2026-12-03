@@ -143,17 +143,30 @@ type BuildCreditAccountParams struct {
 
 func BuildCreditAccount(params BuildCreditAccountParams) *CreditAccount {
 	metaBytes, _ := json.Marshal(params.Metadata)
+	if len(metaBytes) == 0 || string(metaBytes) == "null" {
+		metaBytes = []byte("{}")
+	}
 
 	return &CreditAccount{
-		ID:                  ulid.Make().String(),
-		CompanyID:           params.CompanyID,
-		ProductVersionID:    params.ProductVersionID,
-		UserID:              params.UserID,
-		State:               valueobject.AccountStatePending,
-		CurrencyCode:        params.CurrencyCode,
-		CreditLimit:         params.CreditLimit,
-		OriginalPrincipal:   decimalZero,
-		EodBalancePrincipal: decimalZero,
+		ID:                    ulid.Make().String(),
+		CompanyID:             params.CompanyID,
+		ProductVersionID:      params.ProductVersionID,
+		UserID:                params.UserID,
+		State:                 valueobject.AccountStatePending,
+		CurrencyCode:          params.CurrencyCode,
+		CreditLimit:           params.CreditLimit,
+		OriginalPrincipal:     decimalZero,
+		EodBalancePrincipal:   decimalZero,
+		ReservedAmount:        decimalZero,
+		AdvancePaymentBalance: decimalZero,
+		DuePrincipal:          decimalZero,
+		DueInterest:           decimalZero,
+		DuePenalty:            decimalZero,
+		DueFee:                decimalZero,
+		PaidPrincipal:         decimalZero,
+		PaidInterest:          decimalZero,
+		PaidPenalty:           decimalZero,
+		PaidFee:               decimalZero,
 
 		// Snapshot configurations
 		RepaymentStructure:            params.RepaymentStructure,

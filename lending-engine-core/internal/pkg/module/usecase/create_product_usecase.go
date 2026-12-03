@@ -37,17 +37,24 @@ func (u *createProductUsecaseImpl) Execute(ctx context.Context, cmd command.Crea
 	)
 
 	// Map the rest of the 30+ configuration fields
+	defaultNum := func(v string) string {
+		if v == "" {
+			return "0"
+		}
+		return v
+	}
+
 	product.MinTenor = cmd.MinTenor
 	product.MaxTenor = cmd.MaxTenor
 	product.MaxRestructureCount = cmd.MaxRestructureCount
 	product.RepaymentNumberOfInstallments = cmd.RepaymentNumberOfInstallments
 	product.RepaymentPeriodUnit = valueobject.RepaymentPeriodUnit(cmd.RepaymentPeriodUnit)
-	product.PenaltyRate = cmd.PenaltyRate
+	product.PenaltyRate = defaultNum(cmd.PenaltyRate)
 	product.RepaymentAllocationOrder = cmd.RepaymentAllocationOrder
-	product.ProcessingFeeValue = cmd.ProcessingFeeValue
+	product.ProcessingFeeValue = defaultNum(cmd.ProcessingFeeValue)
 	product.ProcessingFeeType = valueobject.FeeType(cmd.ProcessingFeeType)
 	product.ProcessingFeeFrequency = valueobject.FeeFrequency(cmd.ProcessingFeeFrequency)
-	product.MinimumPaymentPercentage = cmd.MinimumPaymentPercentage
+	product.MinimumPaymentPercentage = defaultNum(cmd.MinimumPaymentPercentage)
 	product.OverpaymentHandling = valueobject.OverpaymentHandling(cmd.OverpaymentHandling)
 	product.ReamortizationStrategy = valueobject.ReamortizationStrategy(cmd.ReamortizationStrategy)
 	product.RestructureFeeHandling = valueobject.RestructureFeeHandling(cmd.RestructureFeeHandling)
@@ -55,7 +62,7 @@ func (u *createProductUsecaseImpl) Execute(ctx context.Context, cmd command.Crea
 	product.DefaultDPDThreshold = cmd.DefaultDPDThreshold
 	product.StatementDueDays = cmd.StatementDueDays
 	product.EnableInterestPenaltyCap = cmd.EnableInterestPenaltyCap
-	product.InterestPenaltyCapPercentage = cmd.InterestPenaltyCapPercentage
+	product.InterestPenaltyCapPercentage = defaultNum(cmd.InterestPenaltyCapPercentage)
 	product.PenaltyBookingType = valueobject.PenaltyBookingType(cmd.PenaltyBookingType)
 	product.EnableJournalEntries = cmd.EnableJournalEntries
 	product.GLCashAccountCode = cmd.GLCashAccountCode
