@@ -594,9 +594,6 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
                 <h1 className="text-xl font-semibold text-[#111827] dark:text-white">
                   Loans &amp; Servicing
                 </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Manage credit accounts, FIFO repayments, transaction streams, and billing statements.
-                </p>
               </div>
               <button
                 onClick={onOpenNewAccount}
@@ -796,9 +793,6 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
         <div className="space-y-5">
           <div>
             <h1 className="text-xl font-semibold text-[#111827] dark:text-white">Collections</h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Delinquency aging queue, OJK 100% cap alerts, and agent recovery case logs.
-            </p>
           </div>
 
           <SubTabBar
@@ -895,9 +889,6 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
               <h1 className="text-xl font-semibold text-[#111827] dark:text-white">
                 Accounting &amp; Funding
               </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Immutable double-entry general ledger, trial balance, and institutional funding facilities.
-              </p>
             </div>
             <div className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               Σ DR {formatIDR(portfolio.totalDebits)} === Σ CR {formatIDR(portfolio.totalCredits)}
@@ -1102,9 +1093,6 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="text-xl font-semibold text-[#111827] dark:text-white">Products</h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Credit product templates, OJK 100% cap rules, and stateless amortization simulator.
-              </p>
             </div>
             {productsSubTab === 'catalog' && (
               <button
@@ -1177,9 +1165,6 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
             <h1 className="text-xl font-semibold text-[#111827] dark:text-white">
               Settings &amp; API
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Multi-tenant company isolation, webhook subscriptions, live core health, and REST logs.
-            </p>
           </div>
 
           <SubTabBar

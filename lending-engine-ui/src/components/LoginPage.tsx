@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, ExternalLink, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ExternalLink, Lock } from 'lucide-react';
 import { AuthUser } from '../types/lending';
 
 interface LoginPageProps {
@@ -62,16 +62,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       <div className="max-w-md w-full mx-auto my-8">
         <div className="p-1.5 rounded-[20px] bg-slate-900/[0.035] dark:bg-white/[0.04] ring-1 ring-slate-900/[0.07] dark:ring-white/[0.08]">
           <div className="rounded-[14px] bg-white dark:bg-[#11131A] ring-1 ring-slate-900/[0.05] dark:ring-white/[0.06] p-6 sm:p-7 space-y-6 shadow-[0_16px_40px_-14px_rgba(15,23,42,0.1)]">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#2563EB] dark:text-blue-400 font-medium">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>JWT Authentication · RBAC Protected</span>
-              </div>
+            <div className="space-y-1">
               <h1 className="text-xl font-semibold tracking-tight text-[#0F172A] dark:text-white">
-                Sign in to Operations Console
+                Sign in
               </h1>
               <p className="text-xs text-slate-500">
-                Authenticate against <code className="font-mono">lending-engine-core</code> with your operator credentials.
+                Select a role preset or enter operator credentials.
               </p>
             </div>
 
