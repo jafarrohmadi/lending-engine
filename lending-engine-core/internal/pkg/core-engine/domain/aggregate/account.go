@@ -211,8 +211,14 @@ func (c *CreditAccount) Disburse(now time.Time, author string) (*entity.CreditTr
 	}
 
 	c.State = valueobject.AccountStateActive
-	c.OriginalPrincipal = c.CreditLimit // Assuming full limit is disbursed
-	c.EodBalancePrincipal = c.CreditLimit
+	if c.RepaymentStructure == valueobject.RepaymentStructureStatementBased {
+		// Revolving VCC starts ACTIVE with full credit limit available until drawdowns settle
+		c.OriginalPrincipal = decimalZero
+		c.EodBalancePrincipal = decimalZero
+	} else {
+		c.OriginalPrincipal = c.CreditLimit // Assuming full limit is disbursed
+		c.EodBalancePrincipal = c.CreditLimit
+	}
 	c.UpdatedAt = now
 
 	// Create a disbursement ledger transaction
