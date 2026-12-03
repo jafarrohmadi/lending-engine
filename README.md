@@ -2,7 +2,17 @@
 
 **Production-grade Core Lending Engine & Interactive Credit/Ledger Operations Console.**
 
-Live Production: **https://crediq.id**
+Live Production: **https://crediq.id** · Swagger API Docs: **https://crediq.id/docs**
+
+### Skeleton Crew: 1 Lean Core Foundation, 2 Distinct Live Applications
+
+Built as a lean, reusable financial skeleton (`lending-engine-core`), this repository demonstrates versatility through **two separate consumer/B2B applications** in dedicated folders powered by the exact same core engine and shared Double-Entry General Ledger:
+
+| Application | Repo Folder | Live URL | Lending Model |
+| :--- | :--- | :--- | :--- |
+| **App 1: KiraPay BNPL Checkout** | [`apps/bnpl-checkout/`](apps/bnpl-checkout/) | **https://crediq.id/bnpl/** | Consumer e-commerce PayLater (`BULLET` 30-day & `INSTALLMENT` 3x/6x, live schedule + FIFO repayment) |
+| **App 2: VaultCard Corporate VCC** | [`apps/vcc-corporate/`](apps/vcc-corporate/) | **https://crediq.id/vcc/** | B2B revolving Virtual Credit Cards (`STATEMENT_BASED`, 2-phase Authorize & Settle drawdowns, card freeze/unfreeze) |
+| **Core Operations & GL Console** | [`lending-engine-ui/`](lending-engine-ui/) | **https://crediq.id/** | Multi-tenant ops console inspecting accounts & balanced double-entry journals (`Σ DR = Σ CR`) from both apps |
 
 `lending-engine` is a full-stack financial lending infrastructure monorepo built in **Go (DDD + CQRS)** and **React/TypeScript**, supporting **Term Loans (Installment)**, **BNPL (Bullet)**, **KPR / Mortgage**, and **Revolving Virtual Credit Cards (`STATEMENT_BASED`)** with immutable double-entry General Ledger accounting, FIFO repayment waterfalls, EOD batch processing, and OJK 100% total-cost cap enforcement.
 

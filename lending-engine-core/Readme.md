@@ -6,7 +6,7 @@
 
 Stop rebuilding your lending engine. Ship your product instead.
 
-[![License: BUSL 1.1](https://img.shields.io/badge/License-BUSL--1.1-blue.svg)](#license)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
 
 ---

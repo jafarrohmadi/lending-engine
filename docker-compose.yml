@@ -85,6 +85,8 @@ services:
         condition: service_healthy
     ports:
       - "${UI_PORT:-5175}:80"
+    volumes:
+      - ./apps:/usr/share/nginx/html/apps:ro
     networks:
       - lending-net
 

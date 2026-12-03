@@ -44,7 +44,15 @@ type ConsoleTab = ConsoleTabId;
 const INITIAL_DATE = '2026-12-03';
 
 export default function App() {
-  const [view, setView] = useState<'landing' | 'console'>('console');
+  const [view, setView] = useState<'landing' | 'console'>(() => {
+    try {
+      const saved = sessionStorage.getItem('le_auth_session');
+      if (saved && JSON.parse(saved)?.authUser) return 'console';
+    } catch {
+      // ignore
+    }
+    return 'landing';
+  });
   const [activeTab, setActiveTab] = useState<ConsoleTab>('dashboard');
   const [darkMode, setDarkMode] = useState(false);
   const [healthStatus, setHealthStatus] = useState<'idle' | 'checking' | 'ok' | 'error'>('idle');
