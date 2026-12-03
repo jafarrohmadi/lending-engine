@@ -256,6 +256,10 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
   const facilityUtilization =
     totalFacility > 0 ? Math.min(100, Math.round((portfolio.totalPrincipalDisbursed / totalFacility) * 100)) : 0;
 
+  const userRole = engineConfig.authUser?.role || 'ADMIN';
+  const canOperate = userRole === 'ADMIN' || userRole === 'OPS';
+  const isAdmin = userRole === 'ADMIN';
+
   const openAccountDetail = (id: string) => {
     onSelectAccount(id);
     onSelectTab('loans');
@@ -595,13 +599,15 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
                   Loans &amp; Servicing
                 </h1>
               </div>
-              <button
-                onClick={onOpenNewAccount}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Loan
-              </button>
+              {canOperate && (
+                <button
+                  onClick={onOpenNewAccount}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Loan
+                </button>
+              )}
             </div>
 
             <SubTabBar
@@ -1034,6 +1040,7 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
                   </table>
                 </div>
 
+                {isAdmin && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1081,6 +1088,7 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
                     Register Facility
                   </button>
                 </form>
+                )}
               </div>
             </div>
           )}
@@ -1094,7 +1102,7 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
             <div>
               <h1 className="text-xl font-semibold text-[#111827] dark:text-white">Products</h1>
             </div>
-            {productsSubTab === 'catalog' && (
+            {productsSubTab === 'catalog' && canOperate && (
               <button
                 onClick={onOpenNewProduct}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-[#111827] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"

@@ -1,11 +1,13 @@
 import React from 'react';
-import { Calendar, Moon, Plus, Search, Sun } from 'lucide-react';
+import { Calendar, Eye, Moon, Plus, Search, ShieldAlert, Sun } from 'lucide-react';
+import { AuthUser } from '../types/lending';
 import { ConsoleTabId } from './ConsoleSidebar';
 
 interface ConsoleTopbarProps {
   activeTab: ConsoleTabId;
   selectedAccountNumber?: string | null;
   businessDate: string;
+  userRole?: AuthUser['role'];
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onAdvanceTime: (days: number) => void;
@@ -27,6 +29,7 @@ export const ConsoleTopbar: React.FC<ConsoleTopbarProps> = ({
   activeTab,
   selectedAccountNumber,
   businessDate,
+  userRole,
   searchQuery,
   onSearchChange,
   onAdvanceTime,
@@ -34,6 +37,7 @@ export const ConsoleTopbar: React.FC<ConsoleTopbarProps> = ({
   darkMode,
   onToggleDark,
 }) => {
+  const canOperate = !userRole || userRole === 'ADMIN' || userRole === 'OPS';
   return (
     <header className="sticky top-0 z-30 h-16 bg-white/85 dark:bg-[#0D0F16]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.07] px-4 sm:px-6 flex items-center justify-between gap-4">
       {/* Left: Breadcrumb + Command Search */}
@@ -66,32 +70,45 @@ export const ConsoleTopbar: React.FC<ConsoleTopbarProps> = ({
         </div>
       </div>
 
-      {/* Right: EOD Time-Travel Pill + Primary Action + Theme */}
+      {/* Right: EOD Time-Travel Pill + Role-Gated Primary Action + Theme */}
       <div className="flex items-center gap-2.5 shrink-0">
         <div className="inline-flex items-center rounded-lg bg-[#F5F6F8] dark:bg-[#141720] ring-1 ring-slate-900/[0.07] dark:ring-white/[0.08] divide-x divide-slate-200/80 dark:divide-white/[0.07] text-[11px] overflow-hidden">
           <div className="flex items-center gap-1.5 px-3 h-9 text-slate-700 dark:text-slate-300 font-mono font-medium">
             <Calendar className="w-3.5 h-3.5 text-slate-400" />
             <span>{businessDate}</span>
           </div>
-          {[1, 7, 30].map((d) => (
-            <button
-              key={d}
-              onClick={() => onAdvanceTime(d)}
-              title={`Advance business date +${d}d & run EOD batch`}
-              className="px-2.5 h-9 font-mono font-medium text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-[#1E2230] hover:text-[#0F172A] dark:hover:text-white transition-colors"
-            >
-              +{d}d
-            </button>
-          ))}
+          {canOperate &&
+            [1, 7, 30].map((d) => (
+              <button
+                key={d}
+                onClick={() => onAdvanceTime(d)}
+                title={`Advance business date +${d}d & run EOD batch`}
+                className="px-2.5 h-9 font-mono font-medium text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-[#1E2230] hover:text-[#0F172A] dark:hover:text-white transition-colors"
+              >
+                +{d}d
+              </button>
+            ))}
         </div>
 
-        <button
-          onClick={onOpenNewAccount}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:hover:bg-slate-200 text-white dark:text-[#111827] text-xs font-medium shadow-sm transition-all active:scale-[0.98]"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Originate Loan</span>
-        </button>
+        {canOperate ? (
+          <button
+            onClick={onOpenNewAccount}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:hover:bg-slate-200 text-white dark:text-[#111827] text-xs font-medium shadow-sm transition-all active:scale-[0.98]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Originate Loan</span>
+          </button>
+        ) : userRole === 'RISK' ? (
+          <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-mono font-semibold">
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>RISK</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-mono font-semibold">
+            <Eye className="w-3.5 h-3.5" />
+            <span>READ-ONLY</span>
+          </span>
+        )}
 
         <button
           onClick={onToggleDark}

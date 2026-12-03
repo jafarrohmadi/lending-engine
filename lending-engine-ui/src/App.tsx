@@ -29,7 +29,7 @@ import { addDays, formatIDR, uid, uuidV4 } from './utils/format';
 import { LandingView } from './components/LandingView';
 import { LoginPage } from './components/LoginPage';
 import { ApiInspectorDrawer } from './components/ApiInspectorDrawer';
-import { ConsoleSidebar, ConsoleTabId } from './components/ConsoleSidebar';
+import { ConsoleSidebar, ConsoleTabId, ROLE_ALLOWED_TABS } from './components/ConsoleSidebar';
 import { ConsoleTopbar } from './components/ConsoleTopbar';
 import { ConsoleWorkspace } from './components/ConsoleWorkspace';
 import {
@@ -475,6 +475,11 @@ export default function App() {
         authUser: data.user,
       };
       setEngineConfig(nextCfg);
+      const userRole = (data.user?.role || 'ADMIN') as AuthUser['role'];
+      const allowed = ROLE_ALLOWED_TABS[userRole] || ROLE_ALLOWED_TABS.ADMIN;
+      if (!allowed.includes(activeTab)) {
+        setActiveTab('dashboard');
+      }
       try {
         sessionStorage.setItem('le_auth_session', JSON.stringify(nextCfg));
       } catch {
@@ -1373,6 +1378,7 @@ export default function App() {
           activeTab={activeTab}
           selectedAccountNumber={selectedAccount?.accountNumber}
           businessDate={businessDate}
+          userRole={engineConfig.authUser?.role}
           searchQuery={searchQuery}
           onSearchChange={(q) => {
             setSearchQuery(q);

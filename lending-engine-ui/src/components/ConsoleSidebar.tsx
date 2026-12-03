@@ -9,7 +9,7 @@ import {
   ShieldAlert,
   Wallet,
 } from 'lucide-react';
-import { EngineConfig } from '../types/lending';
+import { AuthUser, EngineConfig } from '../types/lending';
 
 export type ConsoleTabId =
   | 'dashboard'
@@ -18,6 +18,13 @@ export type ConsoleTabId =
   | 'accounting'
   | 'products'
   | 'settings';
+
+export const ROLE_ALLOWED_TABS: Record<AuthUser['role'], ConsoleTabId[]> = {
+  ADMIN: ['dashboard', 'loans', 'collections', 'accounting', 'products', 'settings'],
+  OPS: ['dashboard', 'loans', 'accounting', 'products'],
+  RISK: ['dashboard', 'loans', 'collections'],
+  AUDITOR: ['dashboard', 'loans', 'collections', 'accounting', 'products'],
+};
 
 interface ConsoleSidebarProps {
   activeTab: ConsoleTabId;
@@ -77,6 +84,16 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
     },
   ];
 
+  const role = engineConfig.authUser?.role || 'ADMIN';
+  const allowedTabs = ROLE_ALLOWED_TABS[role] || ROLE_ALLOWED_TABS.ADMIN;
+
+  const filteredSections = sections
+    .map((sec) => ({
+      ...sec,
+      items: sec.items.filter((item) => allowedTabs.includes(item.id)),
+    }))
+    .filter((sec) => sec.items.length > 0);
+
   return (
     <aside className="hidden lg:flex w-[252px] shrink-0 flex-col bg-[#F5F6F8] dark:bg-[#0B0D13] border-r border-slate-200/80 dark:border-white/[0.07] sticky top-0 h-screen select-none">
       {/* Brand & Active Tenant */}
@@ -99,7 +116,7 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
 
       {/* Grouped Mercury / Linear Inset-Card Navigation */}
       <nav className="flex-1 px-3 py-2 space-y-6 overflow-y-auto">
-        {sections.map((sec) => (
+        {filteredSections.map((sec) => (
           <div key={sec.title}>
             <div className="px-2.5 mb-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400 dark:text-slate-500">
               {sec.title}
