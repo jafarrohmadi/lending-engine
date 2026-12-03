@@ -1,0 +1,263 @@
+import {
+  AccountStatus,
+  CollectionCase,
+  CreditAccount,
+  EngineConfig,
+  InterestMethod,
+  JournalEntry,
+  Product,
+  RepaymentStructure,
+} from '../types/lending';
+import { uuidV4 } from '../utils/format';
+
+export interface LiveSyncResult {
+  products: Product[] | null;
+  accounts: CreditAccount[] | null;
+  journals: JournalEntry[] | null;
+  collections: CollectionCase[] | null;
+  errors: string[];
+}
+
+function buildHeaders(config: EngineConfig, isMutation = false): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'X-Company-Id': config.companyId,
+    ...(config.authToken ? { Authorization: `Bearer ${config.authToken}` } : {}),
+    ...(isMutation ? { 'X-Idempotency-Key': uuidV4() } : {}),
+  };
+}
+
+async function getJson(config: EngineConfig, path: string): Promise<{ ok: boolean; status: number; data: unknown }> {
+  const url = `${config.baseUrl.replace(/\/$/, '')}${path}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: buildHeaders(config, false),
+  });
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const envelope = body as { data?: unknown } | null;
+  return {
+    ok: res.ok,
+    status: res.status,
+    data: envelope && 'data' in envelope ? envelope.data : body,
+  };
+}
+
+function mapStructure(raw: string): RepaymentStructure {
+  const u = (raw || '').toUpperCase();
+  if (u.includes('STATEMENT') || u.includes('VCC') || u.includes('REVOLVING')) return 'STATEMENT_BASED';
+  if (u.includes('BULLET')) return 'BULLET';
+  return 'INSTALLMENT';
+}
+
+function mapInterestMethod(raw: string): InterestMethod {
+  return (raw || '').toUpperCase().includes('FLAT') ? 'FLAT' : 'DECLINING';
+}
+
+function mapAccountStatus(raw: string): AccountStatus {
+  const u = (raw || '').toUpperCase();
+  if (u === 'PENDING' || u === 'APPROVED') return 'PENDING';
+  if (u === 'ACTIVE' || u === 'DISBURSED') return 'ACTIVE';
+  if (u === 'OVERDUE' || u === 'IN_ARREARS') return 'OVERDUE';
+  if (u === 'DEFAULT') return 'DEFAULT';
+  if (u === 'FROZEN') return 'FROZEN';
+  if (u === 'CLOSED' || u === 'PAID_OFF') return 'CLOSED';
+  if (u === 'WRITTEN_OFF') return 'WRITTEN_OFF';
+  return 'ACTIVE';
+}
+
+export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncResult> {
+  const result: LiveSyncResult = {
+    products: null,
+    accounts: null,
+    journals: null,
+    collections: null,
+    errors: [],
+  };
+
+  const [prodRes, accRes, journalRes, colRes] = await Promise.allSettled([
+    getJson(config, '/api/v1/products'),
+    getJson(config, '/api/v1/credit-accounts'),
+    getJson(config, '/api/v1/journal-entries'),
+    getJson(config, '/api/v1/collections'),
+  ]);
+
+  if (prodRes.status === 'fulfilled' && prodRes.value.ok && Array.isArray(prodRes.value.data)) {
+    result.products = (prodRes.value.data as Array<Record<string, unknown>>).map((p) => {
+      const rate = Number(p.interest_rate || 0);
+      const displayRate = rate > 0 && rate <= 1 ? Number((rate * 100).toFixed(2)) : rate;
+      const pen = Number(p.penalty_rate || 0);
+      const displayPen = pen > 0 && pen <= 1 ? Number((pen * 100).toFixed(2)) : pen;
+      return {
+        id: String(p.id || ''),
+        code: String(p.id || '').toUpperCase().slice(0, 12),
+        name: String(p.name || 'Credit Product'),
+        description: `${String(p.repayment_structure || 'INSTALLMENT')} · ${String(p.interest_type || 'DECLINING')}`,
+        structure: mapStructure(String(p.repayment_structure || '')),
+        interestMethod: mapInterestMethod(String(p.interest_type || '')),
+        annualInterestRate: displayRate,
+        adminFeeRate: Number(p.processing_fee_value || 0),
+        dailyPenaltyRate: displayPen,
+        defaultTenorMonths: Number(p.repayment_number_of_installments || p.max_tenor || 6),
+        ojkCapEnabled: Boolean(p.enable_interest_penalty_cap ?? true),
+        gracePeriodDays: Number(p.arrears_tolerance_period || 0),
+        waterfallOrder: ['PENALTY', 'FEE', 'INTEREST', 'PRINCIPAL'],
+      };
+    });
+  } else if (prodRes.status === 'fulfilled' && !prodRes.value.ok) {
+    result.errors.push(`products: HTTP ${prodRes.value.status}`);
+  }
+
+  if (accRes.status === 'fulfilled' && accRes.value.ok && Array.isArray(accRes.value.data)) {
+    result.accounts = (accRes.value.data as Array<Record<string, unknown>>).map((a) => {
+      const principal = Number(a.original_principal || a.credit_limit || 0);
+      const rate = Number(a.interest_rate || 0);
+      const displayRate = rate > 0 && rate <= 1 ? Number((rate * 100).toFixed(2)) : rate;
+      return {
+        id: String(a.id || ''),
+        accountNumber: String(a.id || '').toUpperCase().slice(0, 14),
+        borrowerName: String(a.user_id || 'Borrower'),
+        borrowerEmail: String(a.user_id || 'borrower').includes('@')
+          ? String(a.user_id)
+          : `${String(a.user_id || 'borrower')}@lending.example.com`,
+        productId: String(a.product_version_id || ''),
+        productName: String(a.product_version_id || 'Credit Product'),
+        structure: mapStructure(String(a.repayment_structure || '')),
+        interestMethod: mapInterestMethod(String(a.interest_type || '')),
+        principalAmount: principal,
+        creditLimit: Number(a.credit_limit || principal),
+        annualInterestRate: displayRate,
+        adminFeeRate: 0,
+        dailyPenaltyRate: 0,
+        tenorMonths: 6,
+        ojkCapEnabled: Boolean(a.enable_interest_penalty_cap),
+        status: mapAccountStatus(String(a.state || '')),
+        createdAt: String(a.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+        daysPastDue: Number(a.days_past_due || 0),
+        ojkCapHit: false,
+        schedules: [],
+        payments: [],
+        drawdowns: [],
+      };
+    });
+  } else if (accRes.status === 'fulfilled' && !accRes.value.ok) {
+    result.errors.push(`credit-accounts: HTTP ${accRes.value.status}`);
+  }
+
+  if (journalRes.status === 'fulfilled' && journalRes.value.ok && Array.isArray(journalRes.value.data)) {
+    result.journals = (journalRes.value.data as Array<Record<string, unknown>>).map((j) => ({
+      id: String(j.id || ''),
+      timestamp: String(j.created_at || new Date().toISOString()),
+      businessDate: String(j.entry_date || j.created_at || '').slice(0, 10),
+      accountId: String(j.credit_account_id || j.reference_id || ''),
+      eventType: (String(j.event_type || 'REPAYMENT').toUpperCase() as JournalEntry['eventType']),
+      description: String(j.description || 'Core GL Journal Entry'),
+      lines: Array.isArray(j.lines)
+        ? (j.lines as Array<Record<string, unknown>>).map((l) => ({
+            glAccount: String(l.account_code || l.gl_account || 'GL'),
+            debit: Number(l.debit || 0),
+            credit: Number(l.credit || 0),
+          }))
+        : [],
+    }));
+  } else if (journalRes.status === 'fulfilled' && !journalRes.value.ok) {
+    result.errors.push(`journal-entries: HTTP ${journalRes.value.status}`);
+  }
+
+  if (colRes.status === 'fulfilled' && colRes.value.ok && Array.isArray(colRes.value.data)) {
+    result.collections = (colRes.value.data as Array<Record<string, unknown>>).map((c) => ({
+      id: String(c.id || ''),
+      accountId: String(c.credit_account_id || ''),
+      accountNumber: String(c.credit_account_id || '').slice(0, 14),
+      borrowerName: String(c.borrower_name || c.credit_account_id || 'Account'),
+      daysPastDue: Number(c.days_past_due || 0),
+      totalDue: Number(c.total_due || 0),
+      assignedAgent: String(c.assigned_agent_id || 'Unassigned'),
+      status: (String(c.status || 'OPEN').toUpperCase() as CollectionCase['status']),
+      createdAt: String(c.created_at || '').slice(0, 10),
+      actions: [],
+    }));
+  } else if (colRes.status === 'fulfilled' && !colRes.value.ok) {
+    result.errors.push(`collections: HTTP ${colRes.value.status}`);
+  }
+
+  return result;
+}
+
+/* ==================== EXACT GO DTO PAYLOAD BUILDERS ==================== */
+
+export function buildOriginateAccountPayload(input: {
+  productId: string;
+  borrowerName: string;
+  borrowerEmail: string;
+  principal: number;
+  tenorMonths: number;
+}) {
+  return {
+    credit_product_id: input.productId,
+    user_id: input.borrowerEmail || input.borrowerName.toLowerCase().replace(/\s+/g, '.'),
+    currency_code: 'IDR',
+    credit_limit: String(input.principal),
+    billing_cycle_date: 1,
+    metadata: {
+      borrower_name: input.borrowerName,
+      borrower_email: input.borrowerEmail,
+      tenor_months: input.tenorMonths,
+    },
+  };
+}
+
+export function buildRecordPaymentPayload(input: {
+  amount: number;
+  reference: string;
+}) {
+  return {
+    amount: String(input.amount),
+    currency_code: 'IDR',
+    payment_method: 'BANK_TRANSFER',
+    payment_channel: 'VIRTUAL_ACCOUNT',
+    external_reference: input.reference,
+  };
+}
+
+export function buildCreateProductPayload(p: Product) {
+  return {
+    name: p.name,
+    repayment_structure:
+      p.structure === 'INSTALLMENT'
+        ? 'INSTALLMENT_BASED'
+        : p.structure === 'STATEMENT_BASED'
+        ? 'STATEMENT_BASED'
+        : 'BULLET',
+    currency_code: 'IDR',
+    min_loan_amount: '1000000',
+    max_loan_amount: '500000000',
+    min_tenor: 1,
+    max_tenor: Math.max(1, p.defaultTenorMonths),
+    max_restructure_count: 2,
+    interest_rate: String((p.annualInterestRate / 100).toFixed(4)),
+    interest_type: p.interestMethod === 'DECLINING' ? 'DECLINING_BALANCE' : 'FLAT',
+    repayment_number_of_installments: p.defaultTenorMonths,
+    repayment_period_unit: 'MONTHS',
+    penalty_rate: String((p.dailyPenaltyRate / 100).toFixed(4)),
+    repayment_allocation_order: 'PENALTY,FEE,INTEREST,PRINCIPAL',
+    processing_fee_value: String(p.adminFeeRate),
+    processing_fee_type: 'PERCENTAGE',
+    processing_fee_frequency: 'ONE_TIME',
+    minimum_payment_percentage: '10',
+    overpayment_handling: 'ADVANCE_PAYMENT',
+    reamortization_strategy: 'PROPORTIONAL',
+    restructure_fee_handling: 'SEPARATE_BILLING',
+    arrears_tolerance_period: p.gracePeriodDays,
+    default_dpd_threshold: 90,
+    statement_due_days: 15,
+    days_in_year: '365',
+    enable_interest_penalty_cap: p.ojkCapEnabled,
+    interest_penalty_cap_percentage: '100',
+    enable_journal_entries: true,
+  };
+}

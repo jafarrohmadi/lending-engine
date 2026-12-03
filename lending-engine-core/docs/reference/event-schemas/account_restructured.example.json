@@ -1,0 +1,20 @@
+{
+  "event_id": "01J7Z5X4Y3Z2W1V0U9T8S7R6Q9",
+  "event_type": "ACCOUNT_RESTRUCTURED",
+  "occurred_at": "2025-02-01T10:00:00Z",
+  "company_id": "com_12345",
+  "account_id": "acc_67890",
+  "schema_version": 1,
+  "payload": {
+    "account_id": "acc_67890",
+    "company_id": "com_12345",
+    "old_tenor": 12,
+    "new_tenor": 18,
+    "old_rate": "0.15",
+    "new_rate": "0.12",
+    "reamortization_strategy": "LAST_INSTALLMENT",
+    "old_schedules_count": 12,
+    "new_schedules_count": 18,
+    "restructured_at": "2025-02-01T10:00:00Z"
+  }
+}

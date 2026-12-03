@@ -1,0 +1,6 @@
+bin
+.idea
+.git
+.gitignore
+*.exe
+*.log

@@ -1,0 +1,14 @@
+{
+  "event_id": "01J7Z5X4Y3Z2W1V0U9T8S7R6QC",
+  "event_type": "STATEMENT_ISSUED",
+  "occurred_at": "2025-02-01T10:00:00Z",
+  "company_id": "com_12345",
+  "account_id": "acc_67890",
+  "schema_version": 1,
+  "payload": {
+    "statement_id": "stmt_112233",
+    "account_id": "acc_67890",
+    "statement_date": "2025-02-01T10:00:00Z",
+    "due_date": "2025-02-15T10:00:00Z"
+  }
+}

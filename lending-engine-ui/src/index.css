@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand: #111827;
+  --brand-hover: #1F2937;
+  --brand-accent: #2563EB;
+  --ink: #0F172A;
+  --ink-secondary: #334155;
+  --muted: #64748B;
+  --bg: #FFFFFF;
+  --bg-subtle: #F7F8FA;
+  --line: #E5E7EB;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+html.dark body {
+  background: #090A0F;
+  color: #F8FAFC;
+}
+
+h1, h2, h3, h4 {
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle Hatch Pattern for Waterfall Progress */
+.st-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(37, 99, 235, 0.10),
+    rgba(37, 99, 235, 0.10) 3px,
+    rgba(37, 99, 235, 0.02) 3px,
+    rgba(37, 99, 235, 0.02) 7px
+  );
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OutboxEventEnvelope",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Unique identifier of the outbox event (ULID format)"
+    },
+    "event_type": {
+      "type": "string",
+      "description": "The type of the event (e.g. PAYMENT_RECEIVED, ACCOUNT_IN_ARREARS, etc.)"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the event occurred"
+    },
+    "company_id": {
+      "type": "string",
+      "description": "Unique identifier of the company owning the credit account"
+    },
+    "account_id": {
+      "type": "string",
+      "description": "Unique identifier of the credit account"
+    },
+    "schema_version": {
+      "type": "integer",
+      "enum": [1],
+      "description": "Version of the event schema structure"
+    },
+    "payload": {
+      "type": "object",
+      "description": "The specific event payload"
+    }
+  }
+}

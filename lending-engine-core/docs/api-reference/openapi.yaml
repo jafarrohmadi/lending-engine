@@ -1,0 +1,1117 @@
+openapi: 3.0.3
+info:
+  title: lending-engine-core API
+  version: 2.0.0
+  description: >
+    Public API documentation for the lending-engine-core Lending Engine.
+    Supports Term Loans, BNPL, and Revolving VCC with Double-Entry Ledger,
+    Idempotency, Pessimistic Locking, and OJK 100% Cap enforcement.
+    All monetary values use DECIMAL(20,4) precision.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    tenantIdHeader:
+      type: apiKey
+      in: header
+      name: X-Company-Id
+      description: Mandatory for multi-tenant isolation
+  schemas:
+    CreditProduct:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        repayment_structure: { type: string, enum: [INSTALLMENT_BASED, STATEMENT_BASED, BULLET_REPAYMENT] }
+        currency_code: { type: string, example: IDR }
+        min_loan_amount: { type: string, description: "DECIMAL(20,4)" }
+        max_loan_amount: { type: string, description: "DECIMAL(20,4)" }
+        min_tenor: { type: integer }
+        max_tenor: { type: integer }
+        max_restructure_count: { type: integer }
+        interest_rate: { type: string, description: "DECIMAL(20,4)" }
+        interest_type: { type: string, enum: [FLAT, DECLINING_BALANCE] }
+        repayment_number_of_installments: { type: integer }
+        repayment_period_unit: { type: string, enum: [DAYS, WEEKS, MONTHS, YEARS] }
+        penalty_rate: { type: string, description: "DECIMAL(20,4)" }
+        repayment_allocation_order: { type: string, example: "PENALTY,FEE,INTEREST,PRINCIPAL" }
+        processing_fee_value: { type: string, description: "DECIMAL(20,4)" }
+        processing_fee_type: { type: string, enum: [FLAT, PERCENTAGE] }
+        processing_fee_frequency: { type: string, enum: [ONE_TIME, MONTHLY, PER_TRANSACTION] }
+        minimum_payment_percentage: { type: string, description: "DECIMAL(20,4)" }
+        overpayment_handling: { type: string, enum: [ADVANCE_PAYMENT, PRINCIPAL_REDUCTION] }
+        reamortization_strategy: { type: string, enum: [PROPORTIONAL, LAST_INSTALLMENT] }
+        restructure_fee_handling: { type: string, enum: [CAPITALIZE, SEPARATE_BILLING] }
+        
+        arrears_tolerance_period: { type: integer }
+        default_dpd_threshold: { type: integer }
+        statement_due_days: { type: integer }
+        days_in_year: { type: string, enum: ["360", "365", "ACTUAL"] }
+        enable_interest_penalty_cap: { type: boolean }
+        interest_penalty_cap_percentage: { type: string, description: "DECIMAL(20,4)" }
+        billing_cut_off_day: { type: integer }
+        billing_due_day: { type: integer }
+        penalty_booking_type: { type: string, enum: [REVENUE, CHARITY] }
+        enable_journal_entries: { type: boolean }
+        is_simulation: { type: boolean }
+        gl_cash_account_code: { type: string }
+        gl_principal_portfolio_code: { type: string }
+        gl_interest_receivable_code: { type: string }
+        gl_interest_income_code: { type: string }
+        gl_penalty_income_code: { type: string }
+        gl_fee_income_code: { type: string }
+        gl_bad_debt_expense_code: { type: string }
+        
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        created_at: { type: string, format: date-time }
+    CreditAccount:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        product_version_id: { type: string, format: uuid }
+        user_id: { type: string }
+        state: { type: string, enum: [PENDING, ACTIVE, IN_ARREARS, DEFAULT, FROZEN, WRITE_OFF, CLOSED] }
+        currency_code: { type: string, example: IDR }
+        
+        # Balance
+        credit_limit: { type: string, description: "DECIMAL(20,4)" }
+        original_principal: { type: string, description: "DECIMAL(20,4)" }
+        eod_balance_principal: { type: string, description: "DECIMAL(20,4)" }
+        reserved_amount: { type: string, description: "DECIMAL(20,4)" }
+        advance_payment_balance: { type: string, description: "DECIMAL(20,4)" }
+        
+        # Arrears
+        days_past_due: { type: integer }
+        days_past_due_max: { type: integer }
+        days_in_arrears: { type: integer }
+        days_in_arrears_max: { type: integer }
+        restructure_count: { type: integer }
+        next_due_date: { type: string, format: date-time }
+        
+        last_update_eod_balance_principal: { type: string, format: date-time }
+        eod_balance_principal_last_processed_transaction: { type: string, format: date-time }
+        last_set_to_arrears_date: { type: string, format: date-time }
+        last_interest_applied_date: { type: string, format: date-time }
+        last_penalty_applied_date: { type: string, format: date-time }
+        last_account_appraisal_date: { type: string, format: date-time }
+        
+        # Denormalized Totals
+        due_principal: { type: string, description: "DECIMAL(20,4)" }
+        due_interest: { type: string, description: "DECIMAL(20,4)" }
+        due_penalty: { type: string, description: "DECIMAL(20,4)" }
+        due_fee: { type: string, description: "DECIMAL(20,4)" }
+        paid_principal: { type: string, description: "DECIMAL(20,4)" }
+        paid_interest: { type: string, description: "DECIMAL(20,4)" }
+        paid_penalty: { type: string, description: "DECIMAL(20,4)" }
+        paid_fee: { type: string, description: "DECIMAL(20,4)" }
+        
+        # Extension Data
+        metadata:
+          type: object
+          additionalProperties: true
+          description: "Agnostic JSON for product-specific data"
+          
+        # Configuration Snapshots
+        repayment_structure: { type: string, enum: [INSTALLMENT_BASED, STATEMENT_BASED, BULLET_REPAYMENT] }
+        repayment_number_of_installments: { type: integer }
+        repayment_period_unit: { type: string }
+        interest_rate: { type: string, description: "DECIMAL(20,4)" }
+        interest_type: { type: string, enum: [FLAT, DECLINING_BALANCE] }
+        days_in_year: { type: string, enum: ["360", "365", "ACTUAL"] }
+        penalty_rate: { type: string, description: "DECIMAL(20,4)" }
+        repayment_allocation_order: { type: string }
+        overpayment_handling: { type: string }
+        billing_cycle_date: { type: integer }
+        reamortization_strategy: { type: string }
+        restructure_fee_handling: { type: string }
+        enable_interest_penalty_cap: { type: boolean }
+        interest_penalty_cap_percentage: { type: string, description: "DECIMAL(20,4)" }
+        arrears_tolerance_period: { type: integer }
+        default_dpd_threshold: { type: integer }
+        enable_journal_entries: { type: boolean }
+        is_simulation: { type: boolean }
+        account_direction: { type: string }
+        penalty_booking_type: { type: string }
+        gl_cash_account_code: { type: string }
+        gl_principal_portfolio_code: { type: string }
+        gl_interest_receivable_code: { type: string }
+        gl_interest_income_code: { type: string }
+        gl_penalty_income_code: { type: string }
+        gl_fee_income_code: { type: string }
+        gl_bad_debt_expense_code: { type: string }
+        
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    InstallmentSchedule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        installment_number: { type: integer }
+        due_date: { type: string, format: date-time }
+        original_due_date: { type: string, format: date-time }
+        start_date: { type: string, format: date-time }
+        
+        state: { type: string, enum: [PENDING, PAID, LATE, RESTRUCTURED] }
+        
+        expected_principal_amount: { type: string, description: "DECIMAL(20,4)" }
+        expected_interest_amount: { type: string, description: "DECIMAL(20,4)" }
+        expected_fee_amount: { type: string, description: "DECIMAL(20,4)" }
+        expected_penalty_amount: { type: string, description: "DECIMAL(20,4)" }
+        
+        due_principal_amount: { type: string, description: "DECIMAL(20,4)" }
+        due_interest_amount: { type: string, description: "DECIMAL(20,4)" }
+        due_fee_amount: { type: string, description: "DECIMAL(20,4)" }
+        due_penalty_amount: { type: string, description: "DECIMAL(20,4)" }
+        
+        paid_principal_amount: { type: string, description: "DECIMAL(20,4)" }
+        paid_interest_amount: { type: string, description: "DECIMAL(20,4)" }
+        paid_fee_amount: { type: string, description: "DECIMAL(20,4)" }
+        paid_penalty_amount: { type: string, description: "DECIMAL(20,4)" }
+        
+        days_past_due: { type: integer }
+        last_penalty_applied_date: { type: string, format: date-time }
+        last_interest_applied_date: { type: string, format: date-time }
+        repaid_date: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreditAccountFee:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        installment_schedule_id: { type: string, format: uuid, nullable: true }
+        billing_statement_id: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        amount: { type: string, description: "DECIMAL(20,4)" }
+        status: { type: string, enum: [PENDING, PAID, WAIVED] }
+        due_date: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    Drawdown:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        drawdown_type: { type: string, enum: [RETAIL_PURCHASE, CASH_ADVANCE] }
+        base_currency_code: { type: string }
+        origin_currency_code: { type: string }
+        authorized_amount_in_base: { type: string, description: "DECIMAL(20,4)" }
+        authorized_amount_in_origin: { type: string, description: "DECIMAL(20,4)" }
+        settled_amount_in_base: { type: string, description: "DECIMAL(20,4)" }
+        settled_amount_in_origin: { type: string, description: "DECIMAL(20,4)" }
+        
+        fx_rate_locked: { type: string, description: "DECIMAL(20,4)" }
+        fx_rate_locked_at: { type: string, format: date-time }
+        
+        disbursement_status: { type: string, enum: [PENDING, AUTHORIZED, CANCELLED, SETTLED, REFUNDED, FAILED] }
+        settlement_status: { type: string, enum: [UNSETTLED, SETTLED, FORCE_SETTLED] }
+    BillingStatement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        statement_date: { type: string, format: date-time }
+        due_date: { type: string, format: date-time }
+        state: { type: string, enum: [UNBILLED, ISSUED, PARTIALLY_PAID, PAID, OVERDUE] }
+        
+        previous_balance: { type: string, description: "DECIMAL(20,4)" }
+        total_transactions: { type: string, description: "DECIMAL(20,4)" }
+        total_payments: { type: string, description: "DECIMAL(20,4)" }
+        total_fees: { type: string, description: "DECIMAL(20,4)" }
+        total_interest: { type: string, description: "DECIMAL(20,4)" }
+        total_penalties: { type: string, description: "DECIMAL(20,4)" }
+        closing_balance: { type: string, description: "DECIMAL(20,4)" }
+        minimum_payment_due: { type: string, description: "DECIMAL(20,4)" }
+        
+        due_principal_amount: { type: string, description: "DECIMAL(20,4)" }
+        due_interest_amount: { type: string, description: "DECIMAL(20,4)" }
+        due_fee_amount: { type: string, description: "DECIMAL(20,4)" }
+        due_penalty_amount: { type: string, description: "DECIMAL(20,4)" }
+        
+        paid_principal_amount: { type: string, description: "DECIMAL(20,4)" }
+        paid_interest_amount: { type: string, description: "DECIMAL(20,4)" }
+        paid_fee_amount: { type: string, description: "DECIMAL(20,4)" }
+        paid_penalty_amount: { type: string, description: "DECIMAL(20,4)" }
+        
+        days_past_due: { type: integer }
+        last_penalty_applied_date: { type: string, format: date-time }
+        
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreditTransaction:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        payment_id: { type: string, format: uuid, nullable: true }
+        drawdown_id: { type: string, format: uuid, nullable: true }
+        schedule_id: { type: string, format: uuid, nullable: true }
+        statement_id: { type: string, format: uuid, nullable: true }
+        transaction_type: { type: string, enum: [DISBURSEMENT, REPAYMENT_PRINCIPAL, REPAYMENT_INTEREST, REPAYMENT_PENALTY, REPAYMENT_FEE, INTEREST_ACCRUAL, PENALTY_ACCRUAL, FEE_CHARGE, OVERPAYMENT, REVERSAL, WRITE_OFF] }
+        entry_type: { type: string, enum: [DEBIT, CREDIT] }
+        currency_code: { type: string }
+        amount: { type: string, description: "DECIMAL(20,4)" }
+        description: { type: string }
+        created_at: { type: string, format: date-time }
+    JournalEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference_id: { type: string }
+        entry_type: { type: string }
+        currency_code: { type: string }
+        created_at: { type: string, format: date-time }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              account_code: { type: string }
+              debit: { type: string, description: "DECIMAL(20,4)" }
+              credit: { type: string, description: "DECIMAL(20,4)" }
+    EarlySettlementQuote:
+      type: object
+      properties:
+        remaining_principal: { type: string, description: "DECIMAL(20,4)" }
+        accrued_interest: { type: string, description: "DECIMAL(20,4)" }
+        early_termination_penalty: { type: string, description: "DECIMAL(20,4)" }
+        total_payoff_amount: { type: string, description: "DECIMAL(20,4)" }
+    ErrorResponse:
+      type: object
+      properties:
+        status: { type: string, example: error }
+        error_code: { type: string }
+        message: { type: string }
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, COMPLETED, FAILED, REVERSED] }
+        amount: { type: string, description: "DECIMAL(20,4)" }
+        currency_code: { type: string }
+        idempotency_key: { type: string }
+        payment_method: { type: string }
+        payment_channel: { type: string }
+        external_reference: { type: string }
+        metadata:
+          type: object
+          additionalProperties: true
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    FundingSource:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [BANK, INSTITUTIONAL, PEER_TO_PEER] }
+        currency_code: { type: string }
+        total_facility_limit: { type: string, description: "DECIMAL(20,4)" }
+        utilized_facility: { type: string, description: "DECIMAL(20,4)" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    FundingAllocation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        company_id: { type: string, format: uuid }
+        funding_source_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        allocation_percentage: { type: string, description: "DECIMAL(20,4)" }
+        allocated_amount: { type: string, description: "DECIMAL(20,4)" }
+        status: { type: string, enum: [ACTIVE, CANCELLED] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+security:
+  - bearerAuth: []
+    tenantIdHeader: []
+paths:
+  /funding-sources:
+    post:
+      summary: Create a new syndicated funding source
+      tags: [Funding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type, currency_code, total_facility_limit]
+              properties:
+                name: { type: string }
+                type: { type: string, enum: [BANK, INSTITUTIONAL, PEER_TO_PEER] }
+                currency_code: { type: string, example: IDR }
+                total_facility_limit: { type: string, description: "DECIMAL(20,4)" }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/FundingSource' }
+    get:
+      summary: List all funding sources with pagination
+      tags: [Funding]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 10 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FundingSource' }
+  /funding-sources/{id}:
+    get:
+      summary: Get details of a funding source
+      tags: [Funding]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/FundingSource' }
+  /funding-sources/{id}/allocations:
+    post:
+      summary: Allocate facility from funding source to credit account
+      tags: [Funding]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id]
+              properties:
+                account_id: { type: string, format: uuid }
+                allocation_percentage: { type: string, description: "DECIMAL(20,4)" }
+                allocated_amount: { type: string, description: "DECIMAL(20,4)" }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/FundingAllocation' }
+    get:
+      summary: List all allocations for a funding source
+      tags: [Funding]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FundingAllocation' }
+  /credit-accounts/{account_id}/funding-allocations:
+    get:
+      summary: List all funding allocations for a specific credit account
+      tags: [Funding]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FundingAllocation' }
+  /products:
+    get:
+      summary: List all credit products
+      tags: [Product]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 10 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CreditProduct' }
+    post:
+      summary: Create a new credit product
+      tags: [Product]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreditProduct' }
+      responses:
+        '201':
+          description: Created
+  /credit-accounts:
+    post:
+      summary: Originate a new credit facility and generate schedules
+      tags: [Account]
+      parameters:
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, credit_product_id, credit_limit, currency_code]
+              properties:
+                user_id: { type: string }
+                credit_product_id: { type: string, format: uuid }
+                credit_limit: { type: string, description: "DECIMAL(20,4)" }
+                currency_code: { type: string, example: IDR }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/CreditAccount' }
+  /credit-accounts/{account_id}:
+    get:
+      summary: Retrieve account status with balance breakdown
+      tags: [Account]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/CreditAccount' }
+  /credit-accounts/{account_id}/disburse:
+    post:
+      summary: Disburse an installment-based account (transitions state to ACTIVE)
+      tags: [Disbursement]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Disbursed
+  /credit-accounts/{account_id}/schedule:
+    get:
+      summary: Get the installment schedule for this account
+      tags: [Schedule]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/InstallmentSchedule' }
+  /credit-accounts/{account_id}/fees:
+    post:
+      summary: Charge an ad-hoc/administrative fee to the credit account
+      tags: [Fee]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, amount, due_date]
+              properties:
+                name: { type: string, example: "Ad-hoc Processing Fee" }
+                amount: { type: string, description: "DECIMAL(20,4)" }
+                due_date: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Fee Charged Successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/CreditAccountFee' }
+  /credit-accounts/{account_id}/drawdowns/authorize:
+    post:
+      summary: Place an authorization hold on the credit limit
+      tags: [Drawdown]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: string, description: "DECIMAL(20,4)" }
+                drawdown_type: { type: string, enum: [RETAIL_PURCHASE, CASH_ADVANCE] }
+                merchant_id: { type: string }
+                reference_id: { type: string }
+      responses:
+        '200':
+          description: Authorized
+  /credit-accounts/{account_id}/drawdowns/{drawdown_id}/settle:
+    post:
+      summary: Capture an authorized drawdown and post double-entry journals
+      tags: [Drawdown]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: drawdown_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                settlement_amount: { type: string, description: "DECIMAL(20,4)" }
+      responses:
+        '200':
+          description: Settled
+  /credit-accounts/{account_id}/payments:
+    get:
+      summary: List payments for a credit account
+      tags: [Payment]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payment' }
+    post:
+      summary: Record a repayment with FIFO + waterfall allocation
+      tags: [Payment]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, currency_code, payment_method, payment_channel]
+              properties:
+                amount: { type: string, description: "DECIMAL(20,4)" }
+                currency_code: { type: string }
+                payment_method: { type: string, enum: [BANK_TRANSFER, VA, QRIS, CASH] }
+                payment_channel: { type: string, example: BCA }
+                external_reference: { type: string }
+      responses:
+        '200':
+          description: OK
+        '409':
+          description: Concurrent request (idempotency conflict)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /credit-accounts/{account_id}/transactions:
+    get:
+      summary: Get credit transaction history (ledger entries)
+      tags: [Transaction]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CreditTransaction' }
+  /credit-accounts/{account_id}/statements:
+    get:
+      summary: List billing statements / cycles
+      tags: [Billing]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/BillingStatement' }
+  /credit-accounts/{account_id}/early-settlement-quote:
+    get:
+      summary: Calculate the total amount required for early loan payoff
+      tags: [Settlement]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/EarlySettlementQuote' }
+  /credit-accounts/{account_id}/early-settle:
+    post:
+      summary: Execute early settlement (pay off entire balance, close account)
+      tags: [Settlement]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: string, description: "Must match the quote amount (DECIMAL(20,4))" }
+      responses:
+        '200':
+          description: Account closed
+  /credit-accounts/{account_id}/restructure:
+    post:
+      summary: Restructure / reamortize balance with new tenor and rate
+      tags: [Restructure]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_tenor, new_interest_rate, reamortization_strategy]
+              properties:
+                new_tenor: { type: integer }
+                new_interest_rate: { type: string, description: "DECIMAL(20,4)" }
+                reamortization_strategy: { type: string, enum: [PROPORTIONAL, LAST_INSTALLMENT] }
+                restructure_fee: { type: string, description: "DECIMAL(20,4)", default: "0" }
+                restructure_fee_handling: { type: string, enum: [CAPITALIZE, SEPARATE_BILLING], description: "Required only if restructure_fee > 0" }
+      responses:
+        '200':
+          description: Restructured
+        '422':
+          description: Business rule violation (e.g., restructure count limit exceeded or reached product limit, invalid account state)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /public/v1/calculate:
+    post:
+      summary: Stateless public simulation calculation
+      tags: [Simulation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credit_product_id, principal]
+              properties:
+                credit_product_id: { type: string, format: uuid }
+                principal: { type: string, description: "DECIMAL(20,4)" }
+                tenor_override: { type: integer }
+                interest_rate_override: { type: string, description: "DECIMAL(10,4)" }
+                take_home_pay: { type: string }
+                existing_monthly_debt: { type: string }
+                loan_category: { type: string }
+                house_price: { type: string }
+                down_payment: { type: string }
+                employment_type: { type: string }
+                age: { type: integer }
+                marital_status: { type: string }
+                has_emergency_fund: { type: boolean }
+                income_stability: { type: string }
+                down_payment_is_explicit: { type: boolean }
+                rate_is_explicit: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      schedules:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            installment_number: { type: integer }
+                            start_date: { type: string, format: date-time }
+                            due_date: { type: string, format: date-time }
+                            expected_principal: { type: string }
+                            expected_interest: { type: string }
+                            expected_installment: { type: string }
+                      summary:
+                        type: object
+                        properties:
+                          total_principal: { type: string }
+                          total_interest: { type: string }
+                          total_payment: { type: string }
+                          pmt: { type: string }
+                          dbr_percent: { type: string }
+                          status: { type: string }
+                          main_reason: { type: string }
+                          loan_category: { type: string }
+                      stress_test:
+                        type: object
+                        properties:
+                          pmt: { type: string }
+                          dbr_percent: { type: string }
+                          status: { type: string }
+                      decision_options:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            type: { type: string }
+                            label: { type: string }
+                            additional_dp: { type: string }
+                            target_house_price: { type: string }
+                            new_principal: { type: string }
+                            new_monthly_payment: { type: string }
+                            new_dbr_percent: { type: string }
+                            new_tenor_months: { type: integer }
+                      confidence:
+                        type: object
+                        properties:
+                          level: { type: string }
+                          missing_factors:
+                            type: array
+                            items: { type: string }
+                      assumptions:
+                        type: array
+                        items: { type: string }
+        '403':
+          description: Forbidden (product is not simulation-enabled)
+        '404':
+          description: Product template not found
+  /journal-entries:
+    get:
+      summary: Retrieve double-entry accounting records for trial balance generation
+      tags: [Ledger]
+      parameters:
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/JournalEntry' }
+  /products/{id}:
+    get:
+      summary: Get a single credit product by ID
+      tags: [Product]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data: { $ref: '#/components/schemas/CreditProduct' }
+  /credit-accounts/{account_id}/freeze:
+    post:
+      summary: Admin freeze account (halts drawdowns and EOD accruals)
+      tags: [Account]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sub_state: { type: string, example: FRAUD_REVIEW }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Account frozen
+  /credit-accounts/{account_id}/unfreeze:
+    post:
+      summary: Admin unfreeze account (restores previous state)
+      tags: [Account]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Account unfrozen
+  /credit-accounts/{account_id}/write-off:
+    post:
+      summary: Write off a defaulted account
+      tags: [Account]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Account written off
+  /credit-accounts/{account_id}/drawdowns:
+    get:
+      summary: List drawdowns for a credit account
+      tags: [Drawdown]
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Drawdown' }
+  /payments/{payment_id}/reverse:
+    post:
+      summary: Reverse a completed payment (allocation unwind + ledger reversal)
+      tags: [Payment]
+      parameters:
+        - name: payment_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          description: Payment reversed
+        '400':
+          description: Payment not eligible for reversal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }

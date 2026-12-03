@@ -1,0 +1,95 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lending-engine-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD
+      - POSTGRES_DB=${DB_NAME:-crediq}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - lending_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-crediq}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - lending-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: lending-engine-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - lending-net
+
+  core:
+    build:
+      context: ./lending-engine-core
+      dockerfile: Dockerfile
+    container_name: lending-engine-core
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - APP_NAME=lending-engine-core
+      - APP_ENV=development
+      - HTTP_PORT=8080
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD
+      - PGPASSWORD
+      - DB_NAME=${DB_NAME:-crediq}
+      - DB_SSLMODE=${DB_SSLMODE:-disable}
+      - RABBITMQ_URL=${RABBITMQ_URL}
+      - AUTH_REQUIRED=${AUTH_REQUIRED:-true}
+      - JWT_SIGNING_KEY=${JWT_SIGNING_KEY:-lending-engine-dev-signing-key}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:5175}
+    ports:
+      - "${CORE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - lending-net
+
+  ui:
+    build:
+      context: ./lending-engine-ui
+      dockerfile: Dockerfile
+    container_name: lending-engine-ui
+    restart: unless-stopped
+    depends_on:
+      core:
+        condition: service_healthy
+    ports:
+      - "${UI_PORT:-5175}:80"
+    networks:
+      - lending-net
+
+volumes:
+  lending_pgdata:
+
+networks:
+  lending-net:
+    driver: bridge

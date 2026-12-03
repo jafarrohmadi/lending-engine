@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AccountRestructuredEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "type": "string", "enum": ["ACCOUNT_RESTRUCTURED"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "company_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "schema_version": { "type": "integer", "enum": [1] },
+    "payload": {
+      "type": "object",
+      "required": [
+        "account_id",
+        "company_id",
+        "old_tenor",
+        "new_tenor",
+        "old_rate",
+        "new_rate",
+        "reamortization_strategy",
+        "old_schedules_count",
+        "new_schedules_count",
+        "restructured_at"
+      ],
+      "properties": {
+        "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+        "company_id": { "type": "string", "description": "Unique identifier of the company owning the account" },
+        "old_tenor": { "type": "integer", "description": "The original number of installments before restructuring" },
+        "new_tenor": { "type": "integer", "description": "The new number of installments after restructuring" },
+        "old_rate": { "type": "string", "description": "The original interest rate before restructuring" },
+        "new_rate": { "type": "string", "description": "The new interest rate after restructuring" },
+        "reamortization_strategy": { "type": "string", "enum": ["PROPORTIONAL", "LAST_INSTALLMENT"], "description": "The strategy used to re-amortize the schedule" },
+        "old_schedules_count": { "type": "integer", "description": "The number of schedule items before restructuring" },
+        "new_schedules_count": { "type": "integer", "description": "The number of schedule items after restructuring" },
+        "restructured_at": { "type": "string", "format": "date-time", "description": "Timestamp when the restructure occurred" }
+      }
+    }
+  }
+}

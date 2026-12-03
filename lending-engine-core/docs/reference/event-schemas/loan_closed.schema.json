@@ -1,0 +1,47 @@
+  {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "LoanClosedEvent",
+    "type": "object",
+    "required": [
+      "event_id",
+      "event_type",
+      "occurred_at",
+      "company_id",
+      "account_id",
+      "schema_version",
+      "payload"
+    ],
+    "properties": {
+      "event_id": { "type": "string" },
+      "event_type": { "type": "string", "enum": ["LOAN_CLOSED", "ACCOUNT_CLOSED"] },
+      "occurred_at": { "type": "string", "format": "date-time" },
+      "company_id": { "type": "string" },
+      "account_id": { "type": "string" },
+      "schema_version": { "type": "integer", "enum": [1] },
+      "payload": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "company_id",
+          "state",
+          "closure_reason",
+          "closed_at",
+          "total_principal_repaid",
+          "total_interest_paid",
+          "total_penalty_paid",
+          "total_fees_paid"
+        ],
+        "properties": {
+          "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+          "company_id": { "type": "string", "description": "Unique identifier of the company owning the account" },
+          "state": { "type": "string", "enum": ["CLOSED"], "description": "The current state of the account" },
+          "closure_reason": { "type": "string", "enum": ["FULL_SETTLEMENT", "WRITTEN_OFF"], "description": "The reason why the loan/account was closed" },
+          "closed_at": { "type": "string", "format": "date-time", "description": "Timestamp when the closure occurred" },
+          "total_principal_repaid": { "type": "string", "description": "Cumulative principal repaid on this account" },
+          "total_interest_paid": { "type": "string", "description": "Cumulative interest paid on this account" },
+          "total_penalty_paid": { "type": "string", "description": "Cumulative penalty paid on this account" },
+          "total_fees_paid": { "type": "string", "description": "Cumulative fees paid on this account" }
+        }
+      }
+    }
+  }

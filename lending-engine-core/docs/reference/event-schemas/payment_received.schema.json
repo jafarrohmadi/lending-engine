@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PaymentReceivedEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "type": "string", "enum": ["PAYMENT_RECEIVED", "PAYMENT_COMPLETED"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "company_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "schema_version": { "type": "integer", "enum": [1] },
+    "payload": {
+      "type": "object",
+      "required": [
+        "account_id",
+        "company_id",
+        "payment_id",
+        "amount",
+        "currency",
+        "payment_method",
+        "external_reference",
+        "principal_applied",
+        "interest_applied",
+        "penalty_applied",
+        "fee_applied",
+        "processed_at",
+        "account_state_after"
+      ],
+      "properties": {
+        "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+        "company_id": { "type": "string", "description": "Unique identifier of the company owning the account" },
+        "payment_id": { "type": "string", "description": "Unique identifier of the payment transaction" },
+        "amount": { "type": "string", "description": "Total payment amount recorded" },
+        "currency": { "type": "string", "description": "Three-letter ISO currency code" },
+        "payment_method": { "type": "string", "description": "Method of payment (e.g., BANK_TRANSFER, VA)" },
+        "external_reference": { "type": "string", "description": "Client-provided external reference ID" },
+        "principal_applied": { "type": "string", "description": "Amount of payment applied to outstanding principal" },
+        "interest_applied": { "type": "string", "description": "Amount of payment applied to accrued interest" },
+        "penalty_applied": { "type": "string", "description": "Amount of payment applied to accrued penalty" },
+        "fee_applied": { "type": "string", "description": "Amount of payment applied to outstanding fees" },
+        "processed_at": { "type": "string", "format": "date-time", "description": "Timestamp when the payment was processed" },
+        "account_state_after": { "type": "string", "description": "The state of the account immediately after this payment" }
+      }
+    }
+  }
+}

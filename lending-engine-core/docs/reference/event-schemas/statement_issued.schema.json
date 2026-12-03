@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StatementIssuedEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "type": "string", "enum": ["STATEMENT_ISSUED"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "company_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "schema_version": { "type": "integer", "enum": [1] },
+    "payload": {
+      "type": "object",
+      "required": [
+        "statement_id",
+        "account_id",
+        "statement_date",
+        "due_date"
+      ],
+      "properties": {
+        "statement_id": { "type": "string", "description": "Unique identifier of the newly issued billing statement" },
+        "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+        "statement_date": { "type": "string", "format": "date-time", "description": "Timestamp when the statement was generated" },
+        "due_date": { "type": "string", "format": "date-time", "description": "The due date of the newly issued statement" }
+      }
+    }
+  }
+}

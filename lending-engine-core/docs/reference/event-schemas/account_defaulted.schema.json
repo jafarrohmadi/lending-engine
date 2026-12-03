@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AccountDefaultedEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "type": "string", "enum": ["ACCOUNT_DEFAULTED", "ACCOUNT_DEFAULT"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "company_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "schema_version": { "type": "integer", "enum": [1] },
+    "payload": {
+      "type": "object",
+      "required": [
+        "account_id",
+        "company_id",
+        "state",
+        "days_past_due",
+        "default_dpd_threshold",
+        "outstanding_principal",
+        "outstanding_interest",
+        "outstanding_penalty",
+        "defaulted_at"
+      ],
+      "properties": {
+        "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+        "company_id": { "type": "string", "description": "Unique identifier of the company owning the account" },
+        "state": { "type": "string", "enum": ["DEFAULT"], "description": "The current state of the account" },
+        "days_past_due": { "type": "integer", "minimum": 0, "description": "Number of days the account has been past due" },
+        "default_dpd_threshold": { "type": "integer", "description": "Threshold limit of DPD for defaulting" },
+        "outstanding_principal": { "type": "string", "description": "Current outstanding principal balance" },
+        "outstanding_interest": { "type": "string", "description": "Current accrued unpaid interest balance" },
+        "outstanding_penalty": { "type": "string", "description": "Current accrued unpaid penalty balance" },
+        "defaulted_at": { "type": "string", "format": "date-time", "description": "Timestamp when the account transitioned to DEFAULT state" }
+      }
+    }
+  }
+}

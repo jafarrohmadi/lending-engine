@@ -1,0 +1,1752 @@
+package aggregate
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
+	"github.com/oklog/ulid/v2"
+
+	"github.com/crediq/core/internal/pkg/core-engine/domain/base"
+	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
+	"github.com/crediq/core/internal/pkg/core-engine/domain/event"
+	"github.com/crediq/core/internal/pkg/core-engine/domain/service"
+)
+
+var ErrMaxRestructureExceeded = errors.New("lending-engine-core:max restructure exceeded")
+var ErrSimulationProductOrigination = errors.New("this product is simulation-only and cannot be used for account origination")
+
+const (
+	decimalZero             = "0.0000"
+	closureReasonWrittenOff = "WRITTEN_OFF"
+	txnDescDisbursement     = "Loan Disbursement"
+	txnDescDrawdown         = "VCC Drawdown Settlement"
+	txnDescEarlySettlement  = "Early Settlement payoff"
+)
+
+type CreditAccount struct {
+	base.AggregateRoot    `db:"-" json:"-"`
+	ID                    string                   `db:"id" json:"id"`
+	CompanyID             string                   `db:"company_id" json:"company_id"`
+	ProductVersionID      string                   `db:"product_version_id" json:"product_version_id"`
+	UserID                string                   `db:"user_id" json:"user_id"`
+	State                 valueobject.AccountState `db:"state" json:"state"`
+	CurrencyCode          string                   `db:"currency_code" json:"currency_code"`
+	CreditLimit           string                   `db:"credit_limit" json:"credit_limit"`
+	OriginalPrincipal     string                   `db:"original_principal" json:"original_principal"`
+	EodBalancePrincipal   string                   `db:"eod_balance_principal" json:"eod_balance_principal"`
+	ReservedAmount        string                   `db:"reserved_amount" json:"reserved_amount"`
+	AdvancePaymentBalance string                   `db:"advance_payment_balance" json:"advance_payment_balance"`
+	DaysPastDue           int                      `db:"days_past_due" json:"days_past_due"`
+	DaysPastDueMax        int                      `db:"days_past_due_max" json:"days_past_due_max"`
+	DaysInArrears         int                      `db:"days_in_arrears" json:"days_in_arrears"`
+	DaysInArrearsMax      int                      `db:"days_in_arrears_max" json:"days_in_arrears_max"`
+	RestructureCount      int                      `db:"restructure_count" json:"restructure_count"`
+	NextDueDate           *time.Time               `db:"next_due_date" json:"next_due_date,omitempty"`
+
+	LastUpdateEodBalancePrincipal               *time.Time `db:"last_update_eod_balance_principal" json:"last_update_eod_balance_principal,omitempty"`
+	EodBalancePrincipalLastProcessedTransaction *time.Time `db:"eod_balance_principal_last_processed_transaction" json:"eod_balance_principal_last_processed_transaction,omitempty"`
+	LastSetToArrearsDate                        *time.Time `db:"last_set_to_arrears_date" json:"last_set_to_arrears_date,omitempty"`
+	LastInterestAppliedDate                     *time.Time `db:"last_interest_applied_date" json:"last_interest_applied_date,omitempty"`
+	LastPenaltyAppliedDate                      *time.Time `db:"last_penalty_applied_date" json:"last_penalty_applied_date,omitempty"`
+	LastAccountAppraisalDate                    *time.Time `db:"last_account_appraisal_date" json:"last_account_appraisal_date,omitempty"`
+
+	DuePrincipal  string `db:"due_principal" json:"due_principal"`
+	DueInterest   string `db:"due_interest" json:"due_interest"`
+	DuePenalty    string `db:"due_penalty" json:"due_penalty"`
+	DueFee        string `db:"due_fee" json:"due_fee"`
+	PaidPrincipal string `db:"paid_principal" json:"paid_principal"`
+	PaidInterest  string `db:"paid_interest" json:"paid_interest"`
+	PaidPenalty   string `db:"paid_penalty" json:"paid_penalty"`
+	PaidFee       string `db:"paid_fee" json:"paid_fee"`
+
+	// Extension Data
+	Metadata []byte `db:"metadata" json:"metadata,omitempty"`
+
+	// Snapshotted product config fields
+	RepaymentStructure            string `db:"repayment_structure" json:"repayment_structure"`
+	RepaymentNumberOfInstallments int    `db:"repayment_number_of_installments" json:"repayment_number_of_installments"`
+	RepaymentPeriodUnit           string `db:"repayment_period_unit" json:"repayment_period_unit"`
+	InterestRate                  string `db:"interest_rate" json:"interest_rate"`
+	InterestType                  string `db:"interest_type" json:"interest_type"`
+	DaysInYear                    string `db:"days_in_year" json:"days_in_year"`
+	PenaltyRate                   string `db:"penalty_rate" json:"penalty_rate"`
+	RepaymentAllocationOrder      string `db:"repayment_allocation_order" json:"repayment_allocation_order"`
+	OverpaymentHandling           string `db:"overpayment_handling" json:"overpayment_handling"`
+	BillingCycleDate              int    `db:"billing_cycle_date" json:"billing_cycle_date"`
+	MaxRestructureCount           int    `db:"max_restructure_count" json:"max_restructure_count"`
+	ReamortizationStrategy        string `db:"reamortization_strategy" json:"reamortization_strategy"`
+	RestructureFeeHandling        string `db:"restructure_fee_handling" json:"restructure_fee_handling"`
+	EnableInterestPenaltyCap      bool   `db:"enable_interest_penalty_cap" json:"enable_interest_penalty_cap"`
+	InterestPenaltyCapPercentage  string `db:"interest_penalty_cap_percentage" json:"interest_penalty_cap_percentage"`
+	ArrearsTolerancePeriod        int    `db:"arrears_tolerance_period" json:"arrears_tolerance_period"`
+	DefaultDPDThreshold           int    `db:"default_dpd_threshold" json:"default_dpd_threshold"`
+	StatementDueDays              int    `db:"statement_due_days" json:"statement_due_days"`
+	EnableJournalEntries          bool   `db:"enable_journal_entries" json:"enable_journal_entries"`
+	AccountDirection              string `db:"account_direction" json:"account_direction"`
+	PenaltyBookingType            string `db:"penalty_booking_type" json:"penalty_booking_type"`
+	GLCashAccountCode             string `db:"gl_cash_account_code" json:"gl_cash_account_code"`
+	GLPrincipalPortfolioCode      string `db:"gl_principal_portfolio_code" json:"gl_principal_portfolio_code"`
+	GLInterestReceivableCode      string `db:"gl_interest_receivable_code" json:"gl_interest_receivable_code"`
+	GLInterestIncomeCode          string `db:"gl_interest_income_code" json:"gl_interest_income_code"`
+	GLPenaltyIncomeCode           string `db:"gl_penalty_income_code" json:"gl_penalty_income_code"`
+	GLFeeIncomeCode               string `db:"gl_fee_income_code" json:"gl_fee_income_code"`
+	GLBadDebtExpenseCode          string `db:"gl_bad_debt_expense_code" json:"gl_bad_debt_expense_code"`
+
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
+}
+
+func (CreditAccount) TableName() string {
+	return "credit_accounts"
+}
+
+type BuildCreditAccountParams struct {
+	CompanyID                     string
+	ProductVersionID              string
+	UserID                        string
+	CurrencyCode                  string
+	CreditLimit                   string
+	RepaymentStructure            string
+	RepaymentNumberOfInstallments int
+	RepaymentPeriodUnit           string
+	InterestRate                  string
+	InterestType                  string
+	DaysInYear                    string
+	PenaltyRate                   string
+	RepaymentAllocationOrder      string
+	OverpaymentHandling           string
+	BillingCycleDate              int
+	MaxRestructureCount           int
+	ReamortizationStrategy        string
+	RestructureFeeHandling        string
+	EnableInterestPenaltyCap      bool
+	InterestPenaltyCapPercentage  string
+	ArrearsTolerancePeriod        int
+	DefaultDPDThreshold           int
+	StatementDueDays              int
+	EnableJournalEntries          bool
+	AccountDirection              string
+	PenaltyBookingType            string
+	GLCashAccountCode             string
+	GLPrincipalPortfolioCode      string
+	GLInterestReceivableCode      string
+	GLInterestIncomeCode          string
+	GLPenaltyIncomeCode           string
+	GLFeeIncomeCode               string
+	GLBadDebtExpenseCode          string
+	Metadata                      map[string]interface{}
+}
+
+func BuildCreditAccount(params BuildCreditAccountParams) *CreditAccount {
+	metaBytes, _ := json.Marshal(params.Metadata)
+
+	return &CreditAccount{
+		ID:                  ulid.Make().String(),
+		CompanyID:           params.CompanyID,
+		ProductVersionID:    params.ProductVersionID,
+		UserID:              params.UserID,
+		State:               valueobject.AccountStatePending,
+		CurrencyCode:        params.CurrencyCode,
+		CreditLimit:         params.CreditLimit,
+		OriginalPrincipal:   decimalZero,
+		EodBalancePrincipal: decimalZero,
+
+		// Snapshot configurations
+		RepaymentStructure:            params.RepaymentStructure,
+		RepaymentNumberOfInstallments: params.RepaymentNumberOfInstallments,
+		RepaymentPeriodUnit:           params.RepaymentPeriodUnit,
+		InterestRate:                  params.InterestRate,
+		InterestType:                  params.InterestType,
+		DaysInYear:                    params.DaysInYear,
+		PenaltyRate:                   params.PenaltyRate,
+		RepaymentAllocationOrder:      params.RepaymentAllocationOrder,
+		OverpaymentHandling:           params.OverpaymentHandling,
+		BillingCycleDate:              params.BillingCycleDate,
+		MaxRestructureCount:           params.MaxRestructureCount,
+		ReamortizationStrategy:        params.ReamortizationStrategy,
+		RestructureFeeHandling:        params.RestructureFeeHandling,
+		EnableInterestPenaltyCap:      params.EnableInterestPenaltyCap,
+		InterestPenaltyCapPercentage:  params.InterestPenaltyCapPercentage,
+		ArrearsTolerancePeriod:        params.ArrearsTolerancePeriod,
+		DefaultDPDThreshold:           params.DefaultDPDThreshold,
+		StatementDueDays:              params.StatementDueDays,
+		EnableJournalEntries:          params.EnableJournalEntries,
+		AccountDirection:              params.AccountDirection,
+		PenaltyBookingType:            params.PenaltyBookingType,
+		GLCashAccountCode:             params.GLCashAccountCode,
+		GLPrincipalPortfolioCode:      params.GLPrincipalPortfolioCode,
+		GLInterestReceivableCode:      params.GLInterestReceivableCode,
+		GLInterestIncomeCode:          params.GLInterestIncomeCode,
+		GLPenaltyIncomeCode:           params.GLPenaltyIncomeCode,
+		GLFeeIncomeCode:               params.GLFeeIncomeCode,
+		GLBadDebtExpenseCode:          params.GLBadDebtExpenseCode,
+
+		Metadata:  metaBytes,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+}
+
+// Disburse transitions the account from PENDING to ACTIVE and generates schedules and a disbursement transaction.
+func (c *CreditAccount) Disburse(now time.Time, author string) (*entity.CreditTransaction, []entity.InstallmentSchedule, error) {
+	if c.State != valueobject.AccountStatePending {
+		return nil, nil, fmt.Errorf("cannot disburse: account is in state %s", c.State)
+	}
+
+	c.State = valueobject.AccountStateActive
+	c.OriginalPrincipal = c.CreditLimit // Assuming full limit is disbursed
+	c.EodBalancePrincipal = c.CreditLimit
+	c.UpdatedAt = now
+
+	// Create a disbursement ledger transaction
+	transaction := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeDisbursement, c.CreditLimit, c.CurrencyCode, txnDescDisbursement)
+
+	// Generate expected schedules based on product structure
+	schedules := c.GenerateSchedules(now)
+
+	c.RaiseEvent(event.NewLoanDisbursed(
+		c.ID,
+		c.CompanyID,
+		c.ProductVersionID,
+		c.UserID,
+		string(c.State),
+		c.CreditLimit,
+		c.CurrencyCode,
+		c.RepaymentStructure,
+		now,
+	))
+
+	return transaction, schedules, nil
+}
+
+// service.GenerateSchedules creates the installment schedules based on the repayment
+// structure.  The actual calculation is delegated to the pure domain function
+// [service.GenerateSchedules] in schedule_generator.go so that it can be tested and
+// reused without a CreditAccount receiver.
+func (c *CreditAccount) GenerateSchedules(startDate time.Time) []entity.InstallmentSchedule {
+	rate, _ := strconv.ParseFloat(c.InterestRate, 64)
+	principal, _ := strconv.ParseFloat(c.OriginalPrincipal, 64)
+	return service.GenerateSchedules(service.ScheduleParams{
+		CompanyID:          c.CompanyID,
+		AccountID:          c.ID,
+		Principal:          principal,
+		InterestRate:       rate,
+		InterestType:       c.InterestType,
+		Installments:       c.RepaymentNumberOfInstallments,
+		PeriodUnit:         c.RepaymentPeriodUnit,
+		DaysInYear:         c.DaysInYear,
+		RepaymentStructure: c.RepaymentStructure,
+		StartDate:          startDate,
+	})
+}
+
+// ProcessInstallmentPayment allocates paymentAmt across the given schedules
+// in the order defined by RepaymentAllocationOrder.
+// Returns the unallocated remainder and the ledger transactions generated.
+func (c *CreditAccount) ProcessInstallmentPayment(schedules []entity.InstallmentSchedule, paymentAmt float64, author string, description string) (float64, []entity.CreditTransaction) {
+	remaining := paymentAmt
+	order := service.ParseAllocationOrder(c.RepaymentAllocationOrder)
+
+	var transactions []entity.CreditTransaction
+	var totalPrincipalAlloc, totalIntAlloc, totalFeeAlloc, totalPenAlloc float64
+
+	for i := range schedules {
+		if remaining <= 0 {
+			break
+		}
+		sched := &schedules[i]
+		if sched.State == valueobject.ScheduleStatePaid || sched.State == valueobject.ScheduleStateRestructured {
+			continue
+		}
+
+		duePrincipal, _ := strconv.ParseFloat(sched.DuePrincipalAmt, 64)
+		dueInterest, _ := strconv.ParseFloat(sched.DueInterestAmt, 64)
+		dueFee, _ := strconv.ParseFloat(sched.DueFeeAmt, 64)
+		duePenalty, _ := strconv.ParseFloat(sched.DuePenaltyAmt, 64)
+
+		alloc := service.AllocateComponents(remaining, service.DueAmounts{
+			Principal: duePrincipal,
+			Interest:  dueInterest,
+			Fee:       dueFee,
+			Penalty:   duePenalty,
+		}, order)
+		remaining = alloc.Remaining
+
+		sched.RecordAllocation(alloc.Principal, alloc.Interest, alloc.Fee, alloc.Penalty)
+
+		totalPrincipalAlloc += alloc.Principal
+		totalIntAlloc += alloc.Interest
+		totalFeeAlloc += alloc.Fee
+		totalPenAlloc += alloc.Penalty
+
+		if alloc.Penalty > 0 {
+			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, strconv.FormatFloat(alloc.Penalty, 'f', 4, 64), c.CurrencyCode, description))
+		}
+		if alloc.Fee > 0 {
+			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentFee, strconv.FormatFloat(alloc.Fee, 'f', 4, 64), c.CurrencyCode, description))
+		}
+		if alloc.Interest > 0 {
+			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentInterest, strconv.FormatFloat(alloc.Interest, 'f', 4, 64), c.CurrencyCode, description))
+		}
+		if alloc.Principal > 0 {
+			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, strconv.FormatFloat(alloc.Principal, 'f', 4, 64), c.CurrencyCode, description))
+		}
+	}
+
+	c.RecordAllocation(totalPrincipalAlloc, totalIntAlloc, totalFeeAlloc, totalPenAlloc)
+
+	return remaining, transactions
+}
+
+// RecordAllocation applies allocated amounts to the aggregate account level fields
+func (c *CreditAccount) RecordAllocation(principal, interest, fee, penalty float64) {
+	if penalty > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidPenalty, 64)
+		c.PaidPenalty = strconv.FormatFloat(paid+penalty, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DuePenalty, 64)
+		c.DuePenalty = strconv.FormatFloat(due-penalty, 'f', 4, 64)
+	}
+	if fee > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidFee, 64)
+		c.PaidFee = strconv.FormatFloat(paid+fee, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DueFee, 64)
+		c.DueFee = strconv.FormatFloat(due-fee, 'f', 4, 64)
+	}
+	if interest > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidInterest, 64)
+		c.PaidInterest = strconv.FormatFloat(paid+interest, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DueInterest, 64)
+		c.DueInterest = strconv.FormatFloat(due-interest, 'f', 4, 64)
+	}
+	if principal > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidPrincipal, 64)
+		c.PaidPrincipal = strconv.FormatFloat(paid+principal, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DuePrincipal, 64)
+		c.DuePrincipal = strconv.FormatFloat(due-principal, 'f', 4, 64)
+	}
+
+	c.UpdatedAt = time.Now()
+}
+
+func (c *CreditAccount) RecordRepaymentApplied(
+	paymentID string,
+	amount string,
+	currency string,
+	paymentDate time.Time,
+	paymentMethod string,
+	principalApplied, interestApplied, penaltyApplied, feeApplied string,
+	externalReference string,
+	closureReason string,
+) {
+	c.RaiseEvent(event.NewPaymentReceived(
+		paymentID,
+		c.ID,
+		c.CompanyID,
+		amount,
+		currency,
+		paymentDate,
+		paymentMethod,
+		principalApplied,
+		interestApplied,
+		penaltyApplied,
+		feeApplied,
+		string(c.State),
+		externalReference,
+	))
+	if c.State == valueobject.AccountStateClosed {
+		c.RaiseEvent(event.NewAccountClosed(c.ID, c.CompanyID, paymentDate, closureReason, c.PaidPrincipal, c.PaidInterest, c.PaidPenalty, c.PaidFee))
+	}
+}
+
+func (c *CreditAccount) RecordPaymentReversed(
+	paymentID string,
+	reversalPaymentID string,
+	reversalReference string,
+	amountReversed string,
+	currency string,
+	reversalReason string,
+	principalReversed, interestReversed, penaltyReversed string,
+	reversedAt time.Time,
+) {
+	c.RaiseEvent(event.NewPaymentReversed(
+		paymentID,
+		c.ID,
+		c.CompanyID,
+		reversalPaymentID,
+		reversalReference,
+		amountReversed,
+		currency,
+		reversalReason,
+		principalReversed,
+		interestReversed,
+		penaltyReversed,
+		reversedAt,
+	))
+}
+
+// UnwindAllocation removes allocated amounts from the aggregate account level fields
+func (c *CreditAccount) UnwindAllocation(principal, interest, fee, penalty float64) {
+	if penalty > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidPenalty, 64)
+		c.PaidPenalty = strconv.FormatFloat(paid-penalty, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DuePenalty, 64)
+		c.DuePenalty = strconv.FormatFloat(due+penalty, 'f', 4, 64)
+	}
+	if fee > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidFee, 64)
+		c.PaidFee = strconv.FormatFloat(paid-fee, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DueFee, 64)
+		c.DueFee = strconv.FormatFloat(due+fee, 'f', 4, 64)
+	}
+	if interest > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidInterest, 64)
+		c.PaidInterest = strconv.FormatFloat(paid-interest, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DueInterest, 64)
+		c.DueInterest = strconv.FormatFloat(due+interest, 'f', 4, 64)
+	}
+	if principal > 0 {
+		paid, _ := strconv.ParseFloat(c.PaidPrincipal, 64)
+		c.PaidPrincipal = strconv.FormatFloat(paid-principal, 'f', 4, 64)
+		due, _ := strconv.ParseFloat(c.DuePrincipal, 64)
+		c.DuePrincipal = strconv.FormatFloat(due+principal, 'f', 4, 64)
+	}
+
+	c.UpdatedAt = time.Now()
+}
+
+// ProcessOverpayment handles excess payment amounts
+func (c *CreditAccount) ProcessOverpayment(unallocated float64) error {
+	if unallocated <= 0 {
+		return nil
+	}
+
+	if c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
+		bal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
+		c.AdvancePaymentBalance = strconv.FormatFloat(bal+unallocated, 'f', 4, 64)
+	} else if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+		principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+		newPrincipal := principal - unallocated
+
+		// Only floor at 0 if it's an installment/bullet loan.
+		// Revolving statement-based accounts (like VCC) can have negative principal (credit balances).
+		if newPrincipal < 0 && c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
+			newPrincipal = 0
+		}
+		c.EodBalancePrincipal = strconv.FormatFloat(newPrincipal, 'f', 4, 64)
+	}
+	c.UpdatedAt = time.Now()
+	return nil
+}
+
+// CheckForClosure checks if all schedules are paid and closes the account if so
+func (c *CreditAccount) CheckForClosure(schedules []entity.InstallmentSchedule) {
+	// Revolving accounts never auto-close when schedules/statements are paid
+	if c.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
+		return
+	}
+
+	allPaid := true
+	for _, s := range schedules {
+		if s.State != valueobject.ScheduleStatePaid && s.State != valueobject.ScheduleStateRestructured {
+			allPaid = false
+			break
+		}
+	}
+	if allPaid && c.State != valueobject.AccountStateClosed {
+		c.State = valueobject.AccountStateClosed
+		c.UpdatedAt = time.Now()
+	}
+}
+
+// UpdateEodBalance updates the principal balance using the transaction watermark to prevent double counting
+func (c *CreditAccount) UpdateEodBalance(netPrincipalDelta float64, latestTxnDate time.Time) {
+	principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	newPrincipal := principal + netPrincipalDelta
+	c.EodBalancePrincipal = strconv.FormatFloat(newPrincipal, 'f', 4, 64)
+
+	c.EodBalancePrincipalLastProcessedTransaction = &latestTxnDate
+	now := time.Now()
+	c.LastUpdateEodBalancePrincipal = &now
+	c.UpdatedAt = now
+}
+
+// ---------------------------------------------------------
+// EOD & Reconciliation Methods
+// ---------------------------------------------------------
+
+// LateDetection scans schedules and sets account to IN_ARREARS if there are late schedules
+func (c *CreditAccount) LateDetection(schedules []entity.InstallmentSchedule, now time.Time) {
+	if c.State == valueobject.AccountStateClosed || c.State == valueobject.AccountStatePending {
+		return
+	}
+
+	maxDaysPastDue := 0
+	for i := range schedules {
+		sched := &schedules[i]
+		sched.CalculateDue(now)
+		if sched.State == valueobject.ScheduleStateLate {
+			if sched.DaysPastDue > maxDaysPastDue {
+				maxDaysPastDue = sched.DaysPastDue
+			}
+		}
+	}
+
+	dpdChanged := (c.DaysPastDue != maxDaysPastDue)
+	c.DaysPastDue = maxDaysPastDue
+	if c.DaysPastDue > c.DaysPastDueMax {
+		c.DaysPastDueMax = c.DaysPastDue
+		dpdChanged = true
+	}
+	c.DaysInArrears = maxDaysPastDue
+	if c.DaysInArrears > c.DaysInArrearsMax {
+		c.DaysInArrearsMax = c.DaysInArrears
+		dpdChanged = true
+	}
+
+	if dpdChanged {
+		c.UpdatedAt = now
+	}
+
+	c.recalculateAccountState(now)
+}
+
+// AccrueInterest calculates daily interest for DECLINING_BALANCE accounts.
+// No interest is accrued when the account is FROZEN or DEFAULT.
+func (c *CreditAccount) AccrueInterest(schedules []entity.InstallmentSchedule, now time.Time, author string, description string) []entity.CreditTransaction {
+	var transactions []entity.CreditTransaction
+	// Accruals are frozen in DEFAULT and FROZEN states.
+	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
+		return transactions
+	}
+	if c.InterestType != string(valueobject.InterestTypeDecliningBalance) {
+		return transactions // FLAT interest is fully accrued upfront
+	}
+
+	rate, _ := strconv.ParseFloat(c.InterestRate, 64)
+	if rate <= 0 {
+		return transactions
+	}
+
+	daysInYear := service.ResolveDaysInYear(c.DaysInYear, now)
+
+	// Only accrue if a day has passed since last accrual (or disbursement)
+	lastDate := c.CreatedAt
+	if c.LastInterestAppliedDate != nil {
+		lastDate = *c.LastInterestAppliedDate
+	}
+
+	principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	calc := service.ComputeDailyInterest(
+		principal,
+		rate,
+		daysInYear,
+		lastDate,
+		now,
+	)
+	interestAccrued := calc.Amount
+	if interestAccrued <= 0 {
+		return transactions
+	}
+
+	cap := service.NewCapPolicyConfig(
+		c.EnableInterestPenaltyCap,
+		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
+		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
+	)
+	if cap.IsCapped() {
+		return transactions // Already capped
+	}
+	interestAccrued = cap.ApplyCap(interestAccrued)
+
+	if interestAccrued > 0 {
+		// Find the current active schedule to attach the interest to
+		for i := range schedules {
+			sched := &schedules[i]
+			if sched.State == valueobject.ScheduleStatePending || sched.State == valueobject.ScheduleStateLate {
+				dueInt, _ := strconv.ParseFloat(sched.DueInterestAmt, 64)
+				expInt, _ := strconv.ParseFloat(sched.ExpectedInterestAmt, 64)
+
+				// Add to both due and expected so we have a target
+				sched.DueInterestAmt = strconv.FormatFloat(dueInt+interestAccrued, 'f', 4, 64)
+				sched.ExpectedInterestAmt = strconv.FormatFloat(expInt+interestAccrued, 'f', 4, 64)
+				sched.UpdatedAt = now
+				break
+			}
+		}
+
+		currentDueInterest, _ := strconv.ParseFloat(c.DueInterest, 64)
+		c.DueInterest = strconv.FormatFloat(currentDueInterest+interestAccrued, 'f', 4, 64)
+		c.LastInterestAppliedDate = &now
+		c.UpdatedAt = now
+
+		// Ledger entry for interest accrual
+		txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(interestAccrued, 'f', 4, 64), c.CurrencyCode, description)
+		transactions = append(transactions, *txn)
+	}
+	return transactions
+}
+
+// AccruePenalty accrues penalties across all schedules.
+// No penalty is accrued when the account is FROZEN or DEFAULT.
+func (c *CreditAccount) AccruePenalty(schedules []entity.InstallmentSchedule, now time.Time, author string, description string) []entity.CreditTransaction {
+	var transactions []entity.CreditTransaction
+	// Accruals are frozen in DEFAULT and FROZEN states.
+	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
+		return transactions
+	}
+	penaltyRate, _ := strconv.ParseFloat(c.PenaltyRate, 64)
+	if penaltyRate <= 0 {
+		return transactions
+	}
+
+	cap := service.NewCapPolicyConfig(
+		c.EnableInterestPenaltyCap,
+		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
+		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
+	)
+	if cap.IsCapped() {
+		return transactions // Already capped
+	}
+
+	totalPenaltyAccrued := 0.0
+	for i := range schedules {
+		sched := &schedules[i]
+		var amt float64
+		if c.EnableInterestPenaltyCap {
+			amt = sched.AccruePenaltyCapped(penaltyRate, now, cap.CapHeadroom()-totalPenaltyAccrued)
+		} else {
+			amt = sched.AccruePenalty(penaltyRate, now)
+		}
+		totalPenaltyAccrued += amt
+	}
+
+	if totalPenaltyAccrued > 0 {
+		currentDuePenalty, _ := strconv.ParseFloat(c.DuePenalty, 64)
+		c.DuePenalty = strconv.FormatFloat(currentDuePenalty+totalPenaltyAccrued, 'f', 4, 64)
+		c.UpdatedAt = now
+
+		// Ledger entry for penalty accrual
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypePenaltyAccrual, strconv.FormatFloat(totalPenaltyAccrued, 'f', 4, 64), c.CurrencyCode, description))
+	}
+	return transactions
+}
+
+// UpdateDueAmounts reconciles total due amounts from all schedules
+func (c *CreditAccount) UpdateDueAmounts(schedules []entity.InstallmentSchedule) {
+	var totalDuePrincipal, totalDueInterest, totalDueFee, totalDuePenalty float64
+	var totalPaidPrincipal, totalPaidInterest, totalPaidFee, totalPaidPenalty float64
+
+	for _, s := range schedules {
+		dp, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
+		di, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
+		df, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
+		dpe, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
+
+		pp, _ := strconv.ParseFloat(s.PaidPrincipalAmt, 64)
+		pi, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
+		pf, _ := strconv.ParseFloat(s.PaidFeeAmt, 64)
+		ppe, _ := strconv.ParseFloat(s.PaidPenaltyAmt, 64)
+
+		totalDuePrincipal += dp
+		totalDueInterest += di
+		totalDueFee += df
+		totalDuePenalty += dpe
+
+		totalPaidPrincipal += pp
+		totalPaidInterest += pi
+		totalPaidFee += pf
+		totalPaidPenalty += ppe
+	}
+
+	c.DuePrincipal = strconv.FormatFloat(totalDuePrincipal, 'f', 4, 64)
+	c.DueInterest = strconv.FormatFloat(totalDueInterest, 'f', 4, 64)
+	c.DueFee = strconv.FormatFloat(totalDueFee, 'f', 4, 64)
+	c.DuePenalty = strconv.FormatFloat(totalDuePenalty, 'f', 4, 64)
+
+	c.PaidPrincipal = strconv.FormatFloat(totalPaidPrincipal, 'f', 4, 64)
+	c.PaidInterest = strconv.FormatFloat(totalPaidInterest, 'f', 4, 64)
+	c.PaidFee = strconv.FormatFloat(totalPaidFee, 'f', 4, 64)
+	c.PaidPenalty = strconv.FormatFloat(totalPaidPenalty, 'f', 4, 64)
+}
+
+// ---------------------------------------------------------
+// STATEMENT-BASED (Revolving) Methods
+// ---------------------------------------------------------
+
+// GenerateBillingStatement generates a new billing statement if today is the billing cycle date
+func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []entity.CreditTransaction) *entity.BillingStatement {
+	if c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) || c.BillingCycleDate <= 0 {
+		return nil
+	}
+
+	// Check if today matches the billing cycle date
+	if now.Day() != c.BillingCycleDate {
+		return nil
+	}
+
+	totalPrincipal := 0.0
+	totalInterest := 0.0
+	totalFees := 0.0
+	totalPenalties := 0.0
+	totalPayments := 0.0
+
+	// Aggregate unbilled transactions
+	for _, txn := range unbilledTxns {
+		amt, _ := strconv.ParseFloat(txn.Amount, 64)
+		if txn.EntryType == valueobject.EntryTypeDebit {
+			switch txn.TransactionType {
+			case valueobject.TransactionTypeDisbursement:
+				totalPrincipal += amt
+			case valueobject.TransactionTypeFeeCharge:
+				totalFees += amt
+			case valueobject.TransactionTypeInterestAccrual:
+				totalInterest += amt
+			case valueobject.TransactionTypePenaltyAccrual:
+				totalPenalties += amt
+			}
+		} else { // Credit
+			totalPayments += amt
+		}
+	}
+
+	principalStr := strconv.FormatFloat(totalPrincipal, 'f', 4, 64)
+	interestStr := strconv.FormatFloat(totalInterest, 'f', 4, 64)
+	feesStr := strconv.FormatFloat(totalFees, 'f', 4, 64)
+	penaltiesStr := strconv.FormatFloat(totalPenalties, 'f', 4, 64)
+	paymentsStr := strconv.FormatFloat(totalPayments, 'f', 4, 64)
+
+	// Due date is driven by the product's statement_due_days config (default 15 if not set).
+	dueDays := c.StatementDueDays
+	if dueDays <= 0 {
+		dueDays = 15
+	}
+	dueDate := now.AddDate(0, 0, dueDays)
+
+	totalDue := totalPrincipal + totalInterest + totalFees + totalPenalties - totalPayments
+	if totalDue < 0 {
+		totalDue = 0
+	}
+
+	statement := &entity.BillingStatement{
+		ID:                ulid.Make().String(),
+		CompanyID:         c.CompanyID,
+		AccountID:         c.ID,
+		StatementDate:     now,
+		DueDate:           dueDate,
+		State:             valueobject.StatementStateIssued,
+		PreviousBalance:   decimalZero,
+		TotalTransactions: principalStr,
+		TotalPayments:     paymentsStr,
+		TotalFees:         feesStr,
+		TotalInterest:     interestStr,
+		TotalPenalties:    penaltiesStr,
+		ClosingBalance:    strconv.FormatFloat(totalDue, 'f', 4, 64),
+		MinimumPaymentDue: strconv.FormatFloat(totalDue*0.1, 'f', 4, 64), // e.g. 10%
+		DuePrincipalAmt:   principalStr,
+		DueInterestAmt:    interestStr,
+		DueFeeAmt:         feesStr,
+		DuePenaltyAmt:     penaltiesStr,
+		PaidPrincipalAmt:  decimalZero,
+		PaidInterestAmt:   decimalZero,
+		PaidFeeAmt:        decimalZero,
+		PaidPenaltyAmt:    decimalZero,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+
+	return statement
+}
+
+// LateDetectionStatement scans statements and sets account to IN_ARREARS if there are late statements
+func (c *CreditAccount) LateDetectionStatement(statements []entity.BillingStatement, now time.Time) {
+	if c.State == valueobject.AccountStateClosed || c.State == valueobject.AccountStatePending {
+		return
+	}
+
+	maxDaysPastDue := 0
+	for i := range statements {
+		stmt := &statements[i]
+		stmt.CalculateDue(now)
+		if stmt.State == valueobject.StatementStateOverdue {
+			if stmt.DaysPastDue > maxDaysPastDue {
+				maxDaysPastDue = stmt.DaysPastDue
+			}
+		}
+	}
+
+	dpdChanged := (c.DaysPastDue != maxDaysPastDue)
+	c.DaysPastDue = maxDaysPastDue
+	if c.DaysPastDue > c.DaysPastDueMax {
+		c.DaysPastDueMax = c.DaysPastDue
+		dpdChanged = true
+	}
+	c.DaysInArrears = maxDaysPastDue
+	if c.DaysInArrears > c.DaysInArrearsMax {
+		c.DaysInArrearsMax = c.DaysInArrears
+		dpdChanged = true
+	}
+
+	if dpdChanged {
+		c.UpdatedAt = now
+	}
+
+	c.recalculateAccountState(now)
+}
+
+// AccrueInterestStatement calculates daily interest for STATEMENT_BASED DECLINING_BALANCE accounts.
+// No interest is accrued when the account is FROZEN or DEFAULT.
+func (c *CreditAccount) AccrueInterestStatement(statements []entity.BillingStatement, now time.Time, author string, description string) []entity.CreditTransaction {
+	var transactions []entity.CreditTransaction
+	// Accruals are frozen in DEFAULT and FROZEN states.
+	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
+		return transactions
+	}
+	if c.InterestType != string(valueobject.InterestTypeDecliningBalance) {
+		return transactions
+	}
+
+	rate, _ := strconv.ParseFloat(c.InterestRate, 64)
+	if rate <= 0 {
+		return transactions
+	}
+
+	daysInYear := service.ResolveDaysInYear(c.DaysInYear, now)
+
+	lastDate := c.CreatedAt
+	if c.LastInterestAppliedDate != nil {
+		lastDate = *c.LastInterestAppliedDate
+	}
+
+	principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	calc := service.ComputeDailyInterest(
+		principal,
+		rate,
+		daysInYear,
+		lastDate,
+		now,
+	)
+	interestAccrued := calc.Amount
+	if interestAccrued <= 0 {
+		return transactions
+	}
+
+	cap := service.NewCapPolicyConfig(
+		c.EnableInterestPenaltyCap,
+		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
+		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
+	)
+	if interestAccrued > 0 {
+		if cap.IsCapped() {
+			return transactions // Already capped
+		}
+		interestAccrued = cap.ApplyCap(interestAccrued)
+
+		if interestAccrued > 0 {
+			// Distribute to the latest UNPAID statement if any
+			if len(statements) > 0 {
+				for i := len(statements) - 1; i >= 0; i-- {
+					stmt := &statements[i]
+					if stmt.State != valueobject.StatementStatePaid {
+						dueInt, _ := strconv.ParseFloat(stmt.DueInterestAmt, 64)
+						stmt.DueInterestAmt = strconv.FormatFloat(dueInt+interestAccrued, 'f', 4, 64)
+						totInt, _ := strconv.ParseFloat(stmt.TotalInterest, 64)
+						stmt.TotalInterest = strconv.FormatFloat(totInt+interestAccrued, 'f', 4, 64)
+						stmt.UpdatedAt = now
+						break
+					}
+				}
+			}
+
+			currentDueInterest, _ := strconv.ParseFloat(c.DueInterest, 64)
+			c.DueInterest = strconv.FormatFloat(currentDueInterest+interestAccrued, 'f', 4, 64)
+			c.LastInterestAppliedDate = &now
+			c.UpdatedAt = now
+
+			txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(interestAccrued, 'f', 4, 64), c.CurrencyCode, description)
+			transactions = append(transactions, *txn)
+		}
+	}
+	return transactions
+}
+
+// AccruePenaltyStatement accrues penalties based on the total overdue principal across all statements.
+// No penalty is accrued when the account is FROZEN or DEFAULT.
+func (c *CreditAccount) AccruePenaltyStatement(statements []entity.BillingStatement, now time.Time, author string, description string) []entity.CreditTransaction {
+	var transactions []entity.CreditTransaction
+	// Accruals are frozen in DEFAULT and FROZEN states.
+	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
+		return transactions
+	}
+	penaltyRate, _ := strconv.ParseFloat(c.PenaltyRate, 64)
+	if penaltyRate <= 0 {
+		return transactions
+	}
+
+	// Ensure we only accrue once per day
+	currentDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	if c.LastPenaltyAppliedDate != nil {
+		lastAppliedDay := time.Date(c.LastPenaltyAppliedDate.Year(), c.LastPenaltyAppliedDate.Month(), c.LastPenaltyAppliedDate.Day(), 0, 0, 0, 0, c.LastPenaltyAppliedDate.Location())
+		if !currentDay.After(lastAppliedDay) {
+			return transactions // Already applied today
+		}
+	}
+
+	cap := service.NewCapPolicyConfig(
+		c.EnableInterestPenaltyCap,
+		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
+		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
+	)
+	if cap.IsCapped() {
+		return transactions // Already capped
+	}
+	totalPenaltyAccrued := 0.0
+
+	for i := range statements {
+		stmt := &statements[i]
+		if stmt.State != valueobject.StatementStateOverdue || stmt.DaysPastDue <= 0 {
+			continue
+		}
+
+		duePrincipal, _ := strconv.ParseFloat(stmt.DuePrincipalAmt, 64)
+		if duePrincipal > 0 {
+			headroom := cap.CapHeadroom() - totalPenaltyAccrued
+			penaltyAmt := service.ComputePenaltyForPrincipal(duePrincipal, penaltyRate, headroom)
+
+			if penaltyAmt > 0 {
+				totalPenaltyAccrued += penaltyAmt
+
+				// Update statement snapshot for reporting
+				currentDuePenalty, _ := strconv.ParseFloat(stmt.DuePenaltyAmt, 64)
+				stmt.DuePenaltyAmt = strconv.FormatFloat(currentDuePenalty+penaltyAmt, 'f', 4, 64)
+				totalPenalties, _ := strconv.ParseFloat(stmt.TotalPenalties, 64)
+				stmt.TotalPenalties = strconv.FormatFloat(totalPenalties+penaltyAmt, 'f', 4, 64)
+				stmt.LastPenaltyAppliedDate = &now
+			}
+		}
+	}
+
+	if totalPenaltyAccrued > 0 {
+		currentDuePenalty, _ := strconv.ParseFloat(c.DuePenalty, 64)
+		c.DuePenalty = strconv.FormatFloat(currentDuePenalty+totalPenaltyAccrued, 'f', 4, 64)
+		c.LastPenaltyAppliedDate = &now
+		c.UpdatedAt = now
+
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypePenaltyAccrual, strconv.FormatFloat(totalPenaltyAccrued, 'f', 4, 64), c.CurrencyCode, description))
+	}
+
+	return transactions
+}
+
+// UpdateDueAmountsStatement reconciles total due amounts from all statements
+func (c *CreditAccount) UpdateDueAmountsStatement(statements []entity.BillingStatement) {
+	var totalDuePrincipal, totalDueInterest, totalDueFee, totalDuePenalty float64
+	var totalPaidPrincipal, totalPaidInterest, totalPaidFee, totalPaidPenalty float64
+
+	for _, s := range statements {
+		if s.State == valueobject.StatementStateUnbilled {
+			continue
+		}
+
+		dp, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
+		di, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
+		df, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
+		dpe, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
+
+		pp, _ := strconv.ParseFloat(s.PaidPrincipalAmt, 64)
+		pi, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
+		pf, _ := strconv.ParseFloat(s.PaidFeeAmt, 64)
+		ppe, _ := strconv.ParseFloat(s.PaidPenaltyAmt, 64)
+
+		totalDuePrincipal += dp
+		totalDueInterest += di
+		totalDueFee += df
+		totalDuePenalty += dpe
+
+		totalPaidPrincipal += pp
+		totalPaidInterest += pi
+		totalPaidFee += pf
+		totalPaidPenalty += ppe
+	}
+
+	c.DuePrincipal = strconv.FormatFloat(totalDuePrincipal, 'f', 4, 64)
+	c.DueInterest = strconv.FormatFloat(totalDueInterest, 'f', 4, 64)
+	c.DueFee = strconv.FormatFloat(totalDueFee, 'f', 4, 64)
+	c.DuePenalty = strconv.FormatFloat(totalDuePenalty, 'f', 4, 64)
+
+	c.PaidPrincipal = strconv.FormatFloat(totalPaidPrincipal, 'f', 4, 64)
+	c.PaidInterest = strconv.FormatFloat(totalPaidInterest, 'f', 4, 64)
+	c.PaidFee = strconv.FormatFloat(totalPaidFee, 'f', 4, 64)
+	c.PaidPenalty = strconv.FormatFloat(totalPaidPenalty, 'f', 4, 64)
+}
+
+// ProcessStatementPayment allocates paymentAmt to billing statements in
+// the order defined by RepaymentAllocationOrder.
+// Returns the unallocated remainder and the ledger transactions generated.
+func (c *CreditAccount) ProcessStatementPayment(statements []entity.BillingStatement, paymentAmt float64, author string, description string) (float64, []entity.CreditTransaction) {
+	remaining := paymentAmt
+	order := service.ParseAllocationOrder(c.RepaymentAllocationOrder)
+
+	var transactions []entity.CreditTransaction
+	var totalPrincipalAlloc, totalIntAlloc, totalFeeAlloc, totalPenAlloc float64
+
+	for i := range statements {
+		if remaining <= 0 {
+			break
+		}
+		stmt := &statements[i]
+		if stmt.State == valueobject.StatementStatePaid || stmt.State == valueobject.StatementStateUnbilled {
+			continue
+		}
+
+		duePrincipal, _ := strconv.ParseFloat(stmt.DuePrincipalAmt, 64)
+		dueInterest, _ := strconv.ParseFloat(stmt.DueInterestAmt, 64)
+		dueFee, _ := strconv.ParseFloat(stmt.DueFeeAmt, 64)
+		duePenalty, _ := strconv.ParseFloat(stmt.DuePenaltyAmt, 64)
+
+		alloc := service.AllocateComponents(remaining, service.DueAmounts{
+			Principal: duePrincipal,
+			Interest:  dueInterest,
+			Fee:       dueFee,
+			Penalty:   duePenalty,
+		}, order)
+		remaining = alloc.Remaining
+
+		// Apply allocations to the statement fields
+		if alloc.Penalty > 0 {
+			paid, _ := strconv.ParseFloat(stmt.PaidPenaltyAmt, 64)
+			stmt.PaidPenaltyAmt = strconv.FormatFloat(paid+alloc.Penalty, 'f', 4, 64)
+			stmt.DuePenaltyAmt = strconv.FormatFloat(duePenalty-alloc.Penalty, 'f', 4, 64)
+			totalPenAlloc += alloc.Penalty
+		}
+		if alloc.Fee > 0 {
+			paid, _ := strconv.ParseFloat(stmt.PaidFeeAmt, 64)
+			stmt.PaidFeeAmt = strconv.FormatFloat(paid+alloc.Fee, 'f', 4, 64)
+			stmt.DueFeeAmt = strconv.FormatFloat(dueFee-alloc.Fee, 'f', 4, 64)
+			totalFeeAlloc += alloc.Fee
+		}
+		if alloc.Interest > 0 {
+			paid, _ := strconv.ParseFloat(stmt.PaidInterestAmt, 64)
+			stmt.PaidInterestAmt = strconv.FormatFloat(paid+alloc.Interest, 'f', 4, 64)
+			stmt.DueInterestAmt = strconv.FormatFloat(dueInterest-alloc.Interest, 'f', 4, 64)
+			totalIntAlloc += alloc.Interest
+		}
+		if alloc.Principal > 0 {
+			paid, _ := strconv.ParseFloat(stmt.PaidPrincipalAmt, 64)
+			stmt.PaidPrincipalAmt = strconv.FormatFloat(paid+alloc.Principal, 'f', 4, 64)
+			stmt.DuePrincipalAmt = strconv.FormatFloat(duePrincipal-alloc.Principal, 'f', 4, 64)
+			totalPrincipalAlloc += alloc.Principal
+		}
+
+		// Update statement totals
+		totalPaid, _ := strconv.ParseFloat(stmt.TotalPayments, 64)
+		stmt.TotalPayments = strconv.FormatFloat(totalPaid+alloc.Total(), 'f', 4, 64)
+
+		// Transition statement state
+		remainingDue := (duePrincipal - alloc.Principal) + (dueInterest - alloc.Interest) + (dueFee - alloc.Fee) + (duePenalty - alloc.Penalty)
+		if remainingDue <= 0.0001 {
+			stmt.State = valueobject.StatementStatePaid
+		} else if stmt.State == valueobject.StatementStateIssued || stmt.State == valueobject.StatementStateOverdue {
+			stmt.State = valueobject.StatementStatePartiallyPaid
+		}
+		stmt.UpdatedAt = time.Now()
+	}
+
+	// Generate master transactions for the entire payment allocation
+	if totalPenAlloc > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, strconv.FormatFloat(totalPenAlloc, 'f', 4, 64), c.CurrencyCode, description))
+	}
+	if totalFeeAlloc > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentFee, strconv.FormatFloat(totalFeeAlloc, 'f', 4, 64), c.CurrencyCode, description))
+	}
+	if totalIntAlloc > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentInterest, strconv.FormatFloat(totalIntAlloc, 'f', 4, 64), c.CurrencyCode, description))
+	}
+	if totalPrincipalAlloc > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, strconv.FormatFloat(totalPrincipalAlloc, 'f', 4, 64), c.CurrencyCode, description))
+
+		// Update Master EodBalancePrincipal
+		eodBal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+		newEodBal := eodBal - totalPrincipalAlloc
+		if newEodBal < 0 {
+			newEodBal = 0
+		}
+		c.EodBalancePrincipal = strconv.FormatFloat(newEodBal, 'f', 4, 64)
+	}
+
+	c.UpdateDueAmountsStatement(statements)
+	c.UpdatedAt = time.Now()
+
+	// If there's remaining overpayment, create a single overpayment transaction
+	if remaining > 0 && c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, strconv.FormatFloat(remaining, 'f', 4, 64), c.CurrencyCode, description+" - Overpayment"))
+
+		advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
+		c.AdvancePaymentBalance = strconv.FormatFloat(advBal+remaining, 'f', 4, 64)
+	}
+
+	return remaining, transactions
+}
+
+// ReverseInstallmentPayment reverses allocations made by a payment across schedules
+func (c *CreditAccount) ReverseInstallmentPayment(schedules []entity.InstallmentSchedule, reversedTxns []entity.CreditTransaction) {
+	for _, txn := range reversedTxns {
+		if txn.ScheduleID == nil {
+			continue
+		}
+		var targetSched *entity.InstallmentSchedule
+		for i := range schedules {
+			if schedules[i].ID == *txn.ScheduleID {
+				targetSched = &schedules[i]
+				break
+			}
+		}
+		if targetSched == nil {
+			continue
+		}
+		amt, _ := strconv.ParseFloat(txn.Amount, 64)
+
+		switch txn.TransactionType {
+		case valueobject.TransactionTypeRepaymentPrincipal:
+			targetSched.UnwindAllocation(amt, 0, 0, 0)
+			c.UnwindAllocation(amt, 0, 0, 0)
+			eodBal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+			c.EodBalancePrincipal = strconv.FormatFloat(eodBal+amt, 'f', 4, 64)
+		case valueobject.TransactionTypeRepaymentInterest:
+			targetSched.UnwindAllocation(0, amt, 0, 0)
+			c.UnwindAllocation(0, amt, 0, 0)
+		case valueobject.TransactionTypeRepaymentFee:
+			targetSched.UnwindAllocation(0, 0, amt, 0)
+			c.UnwindAllocation(0, 0, amt, 0)
+		case valueobject.TransactionTypeRepaymentPenalty:
+			targetSched.UnwindAllocation(0, 0, 0, amt)
+			c.UnwindAllocation(0, 0, 0, amt)
+		}
+	}
+
+	// Unwind overpayment if any
+	for _, txn := range reversedTxns {
+		if txn.TransactionType == valueobject.TransactionTypeOverpayment {
+			amt, _ := strconv.ParseFloat(txn.Amount, 64)
+			if c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
+				advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
+				newAdvBal := advBal - amt
+				if newAdvBal < 0 {
+					newAdvBal = 0
+				}
+				c.AdvancePaymentBalance = strconv.FormatFloat(newAdvBal, 'f', 4, 64)
+			} else if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
+			}
+		}
+	}
+
+	c.UpdateDueAmounts(schedules)
+	c.UpdatedAt = time.Now()
+}
+
+// ReverseStatementPayment reverses allocations made by a payment across billing statements
+func (c *CreditAccount) ReverseStatementPayment(statements []entity.BillingStatement, reversedTxns []entity.CreditTransaction) {
+	for _, txn := range reversedTxns {
+		if txn.StatementID == nil {
+			continue
+		}
+		var targetStmt *entity.BillingStatement
+		for i := range statements {
+			if statements[i].ID == *txn.StatementID {
+				targetStmt = &statements[i]
+				break
+			}
+		}
+		if targetStmt == nil {
+			continue
+		}
+		amt, _ := strconv.ParseFloat(txn.Amount, 64)
+
+		switch txn.TransactionType {
+		case valueobject.TransactionTypeRepaymentPrincipal:
+			targetStmt.UnwindAllocation(amt, 0, 0, 0)
+			c.UnwindAllocation(amt, 0, 0, 0)
+			eodBal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+			c.EodBalancePrincipal = strconv.FormatFloat(eodBal+amt, 'f', 4, 64)
+		case valueobject.TransactionTypeRepaymentInterest:
+			targetStmt.UnwindAllocation(0, amt, 0, 0)
+			c.UnwindAllocation(0, amt, 0, 0)
+		case valueobject.TransactionTypeRepaymentFee:
+			targetStmt.UnwindAllocation(0, 0, amt, 0)
+			c.UnwindAllocation(0, 0, amt, 0)
+		case valueobject.TransactionTypeRepaymentPenalty:
+			targetStmt.UnwindAllocation(0, 0, 0, amt)
+			c.UnwindAllocation(0, 0, 0, amt)
+		}
+	}
+
+	// Unwind overpayment if any
+	for _, txn := range reversedTxns {
+		if txn.TransactionType == valueobject.TransactionTypeOverpayment {
+			amt, _ := strconv.ParseFloat(txn.Amount, 64)
+			if c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
+				advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
+				newAdvBal := advBal - amt
+				if newAdvBal < 0 {
+					newAdvBal = 0
+				}
+				c.AdvancePaymentBalance = strconv.FormatFloat(newAdvBal, 'f', 4, 64)
+			} else if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
+			}
+		}
+	}
+
+	c.UpdateDueAmountsStatement(statements)
+	c.UpdatedAt = time.Now()
+}
+
+// CheckForDefault checks if the account's DPD exceeds the threshold and marks it as DEFAULT
+func (c *CreditAccount) CheckForDefault(now time.Time) bool {
+	if QualifiesForDefault(c.State, c.DaysPastDue, c.DefaultDPDThreshold) {
+		c.State = valueobject.AccountStateDefault
+		c.UpdatedAt = now
+		c.RaiseEvent(event.NewAccountDefaulted(
+			c.ID,
+			c.CompanyID,
+			c.DaysPastDue,
+			c.DefaultDPDThreshold,
+			c.DuePrincipal,
+			c.DueInterest,
+			c.DuePenalty,
+			now,
+		))
+		return true
+	}
+	return false
+}
+
+// CheckForWriteOff checks if the account qualifies for automatic write-off.
+// Trigger condition (both must be true):
+//   - State must already be DEFAULT (set by CheckForDefault)
+//   - DaysInArrears >= default_dpd_threshold + 180
+//
+// Note: DaysInArrears is a mirror of DaysPastDue (max DPD across all LATE/OVERDUE
+// obligations). It is NOT a separate counter of how many days the account has spent
+// in the DEFAULT state. The 180-day extension is measured from the first overdue day,
+// not from when the account entered DEFAULT.
+func (c *CreditAccount) CheckForWriteOff(now time.Time) bool {
+	if CanWriteOffAutomatic(c.State, c.DaysInArrears, c.DefaultDPDThreshold) {
+		c.State = valueobject.AccountStateWriteOff
+		c.UpdatedAt = now
+		c.RaiseEvent(event.NewAccountWrittenOff(
+			c.ID,
+			c.CompanyID,
+			c.DaysPastDue,
+			c.DuePrincipal,
+			c.DueInterest,
+			c.DuePenalty,
+			now,
+		))
+		c.RaiseEvent(event.NewAccountClosed(
+			c.ID,
+			c.CompanyID,
+			now,
+			closureReasonWrittenOff,
+			c.PaidPrincipal,
+			c.PaidInterest,
+			c.PaidPenalty,
+			c.PaidFee,
+		))
+		return true
+	}
+	return false
+}
+
+// Freeze suspends account activities (no penalty accrual).
+func (c *CreditAccount) Freeze(now time.Time) error {
+	if err := CanFreeze(c.State); err != nil {
+		return err
+	}
+
+	c.State = valueobject.AccountStateFrozen
+	c.UpdatedAt = now
+	return nil
+}
+
+// Unfreeze resumes account activities. State is recalculated based on DPD.
+func (c *CreditAccount) Unfreeze(now time.Time) error {
+	if err := CanUnfreeze(c.State); err != nil {
+		return err
+	}
+
+	if c.DaysPastDue > c.DefaultDPDThreshold {
+		c.State = valueobject.AccountStateDefault
+	} else if IsPastArrearsTolerance(c.DaysPastDue, c.ArrearsTolerancePeriod) {
+		c.State = valueobject.AccountStateInArrears
+		if c.LastSetToArrearsDate == nil {
+			c.LastSetToArrearsDate = &now
+		}
+	} else {
+		c.State = valueobject.AccountStateActive
+		c.LastSetToArrearsDate = nil
+	}
+
+	c.UpdatedAt = now
+	return nil
+}
+
+// WriteOff manually marks the account as written off. Usually used for defaults.
+func (c *CreditAccount) WriteOff(now time.Time) error {
+	if err := CanWriteOffManual(c.State); err != nil {
+		return err
+	}
+
+	c.State = valueobject.AccountStateWriteOff
+	c.UpdatedAt = now
+	c.RaiseEvent(event.NewAccountWrittenOff(
+		c.ID,
+		c.CompanyID,
+		c.DaysPastDue,
+		c.DuePrincipal,
+		c.DueInterest,
+		c.DuePenalty,
+		now,
+	))
+	c.RaiseEvent(event.NewAccountClosed(
+		c.ID,
+		c.CompanyID,
+		now,
+		closureReasonWrittenOff,
+		c.PaidPrincipal,
+		c.PaidInterest,
+		c.PaidPenalty,
+		c.PaidFee,
+	))
+	return nil
+}
+
+// AuthorizeDrawdown reserves the amount if available
+func (c *CreditAccount) AuthorizeDrawdown(amount float64) (string, error) {
+	if c.State != valueobject.AccountStateActive {
+		return "", fmt.Errorf("account is not active")
+	}
+
+	limit, _ := strconv.ParseFloat(c.CreditLimit, 64)
+	balance, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	reserved, _ := strconv.ParseFloat(c.ReservedAmount, 64)
+
+	available := limit - balance - reserved
+	if amount > available {
+		return "", fmt.Errorf("insufficient available limit: available %f, requested %f", available, amount)
+	}
+
+	newReserved := reserved + amount
+	c.ReservedAmount = strconv.FormatFloat(newReserved, 'f', 4, 64)
+	c.UpdatedAt = time.Now()
+
+	return ulid.Make().String(), nil
+}
+
+// SettleDrawdown settles the authorization hold
+func (c *CreditAccount) SettleDrawdown(amount float64, drawdownID string) (*entity.CreditTransaction, error) {
+	if c.State != valueobject.AccountStateActive {
+		return nil, fmt.Errorf("account is not active")
+	}
+
+	reserved, _ := strconv.ParseFloat(c.ReservedAmount, 64)
+	balance, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+
+	// Deduct from reserved amount, capping at 0
+	newReserved := reserved - amount
+	if newReserved < 0 {
+		newReserved = 0
+	}
+	c.ReservedAmount = strconv.FormatFloat(newReserved, 'f', 4, 64)
+
+	// Add to balance
+	newBalance := balance + amount
+	c.EodBalancePrincipal = strconv.FormatFloat(newBalance, 'f', 4, 64)
+
+	// Update original principal
+	orig, _ := strconv.ParseFloat(c.OriginalPrincipal, 64)
+	c.OriginalPrincipal = strconv.FormatFloat(orig+amount, 'f', 4, 64)
+
+	c.UpdatedAt = time.Now()
+
+	amtStr := strconv.FormatFloat(amount, 'f', 4, 64)
+	transaction := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeDisbursement, amtStr, c.CurrencyCode, txnDescDrawdown)
+	transaction.DrawdownID = &drawdownID
+
+	c.RaiseEvent(event.NewDrawdownSettled(
+		drawdownID,
+		transaction.ID,
+		c.ID,
+		c.CompanyID,
+		amount,
+		c.CurrencyCode,
+		c.UpdatedAt,
+	))
+
+	return transaction, nil
+}
+
+// GenerateEarlySettlementQuote calculates outstanding amounts and waivers for early payoff
+func (c *CreditAccount) GenerateEarlySettlementQuote(schedules []entity.InstallmentSchedule) (principal, interest, fees, penalties, waiver, total float64) {
+	principal, _ = strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	interest, _ = strconv.ParseFloat(c.DueInterest, 64)
+	fees, _ = strconv.ParseFloat(c.DueFee, 64)
+	penalties, _ = strconv.ParseFloat(c.DuePenalty, 64)
+
+	for _, s := range schedules {
+		if s.State == valueobject.ScheduleStatePending {
+			expInt, _ := strconv.ParseFloat(s.ExpectedInterestAmt, 64)
+			dueInt, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
+			if expInt > dueInt {
+				waiver += (expInt - dueInt)
+			}
+		}
+	}
+
+	total = principal + interest + fees + penalties
+	return
+}
+
+// ExecuteEarlySettlement processes early payoff, updates schedules, and closes the account
+func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSchedule, author string) ([]entity.CreditTransaction, error) {
+	if c.State != valueobject.AccountStateActive && c.State != valueobject.AccountStateInArrears {
+		return nil, fmt.Errorf("cannot early settle account in state %s", c.State)
+	}
+
+	principalAmt, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	interestAmt, _ := strconv.ParseFloat(c.DueInterest, 64)
+	feesAmt, _ := strconv.ParseFloat(c.DueFee, 64)
+	penaltiesAmt, _ := strconv.ParseFloat(c.DuePenalty, 64)
+
+	var transactions []entity.CreditTransaction
+	description := txnDescEarlySettlement
+
+	if principalAmt > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, strconv.FormatFloat(principalAmt, 'f', 4, 64), c.CurrencyCode, description))
+	}
+	if interestAmt > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentInterest, strconv.FormatFloat(interestAmt, 'f', 4, 64), c.CurrencyCode, description))
+	}
+	if feesAmt > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentFee, strconv.FormatFloat(feesAmt, 'f', 4, 64), c.CurrencyCode, description))
+	}
+	if penaltiesAmt > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, strconv.FormatFloat(penaltiesAmt, 'f', 4, 64), c.CurrencyCode, description))
+	}
+
+	// Update schedules
+	for i := range schedules {
+		s := &schedules[i]
+		if s.State != valueobject.ScheduleStatePaid && s.State != valueobject.ScheduleStateRestructured {
+			// Mark remaining due amounts as paid
+			duePrin, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
+			dueInt, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
+			dueFee, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
+			duePen, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
+
+			// Record allocation
+			s.RecordAllocation(duePrin, dueInt, dueFee, duePen)
+			// Waive future expected interest that was not yet due
+			expInt, _ := strconv.ParseFloat(s.ExpectedInterestAmt, 64)
+			if expInt > dueInt {
+				s.ExpectedInterestAmt = s.DueInterestAmt // Reduce expected to match paid
+			}
+			s.State = valueobject.ScheduleStatePaid
+			now := time.Now()
+			s.RepaidDate = &now
+		}
+	}
+
+	// Zero out account balances
+	c.DuePrincipal = decimalZero
+	c.DueInterest = decimalZero
+	c.DueFee = decimalZero
+	c.DuePenalty = decimalZero
+	c.EodBalancePrincipal = decimalZero
+	c.State = valueobject.AccountStateClosed
+	c.UpdatedAt = time.Now()
+
+	return transactions, nil
+}
+
+// Restructure marks unpaid schedules as restructured and generates new schedules based on new rate and tenure
+func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now time.Time, newRate string, newInstallments int, restructureFee string) ([]entity.InstallmentSchedule, error) {
+	if c.State != valueobject.AccountStateActive && c.State != valueobject.AccountStateInArrears {
+		return nil, fmt.Errorf("cannot restructure account in state %s", c.State)
+	}
+
+	if c.RestructureCount >= c.MaxRestructureCount {
+		return nil, fmt.Errorf(
+			"%w: account has reached the maximum allowed restructure count (current=%d, limit=%d)",
+			ErrMaxRestructureExceeded,
+			c.RestructureCount,
+			c.MaxRestructureCount,
+		)
+	}
+
+	oldRate := c.InterestRate
+	oldInstallments := c.RepaymentNumberOfInstallments
+	oldSchedulesCount := len(schedules)
+
+	principalVal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	if principalVal <= 0 {
+		return nil, fmt.Errorf("cannot restructure: outstanding principal is 0")
+	}
+
+	// Handle restructure fee if provided
+	if restructureFee != "" {
+		feeVal, _ := strconv.ParseFloat(restructureFee, 64)
+		if feeVal > 0 {
+			if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingCapitalize) {
+				principalVal += feeVal
+				c.EodBalancePrincipal = strconv.FormatFloat(principalVal, 'f', 4, 64)
+			} else if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingSeparateBilling) {
+				dueFeeVal, _ := strconv.ParseFloat(c.DueFee, 64)
+				dueFeeVal += feeVal
+				c.DueFee = strconv.FormatFloat(dueFeeVal, 'f', 4, 64)
+			}
+		}
+	}
+
+	maxInstallmentNum := 0
+	for i := range schedules {
+		if schedules[i].InstallmentNumber > maxInstallmentNum {
+			maxInstallmentNum = schedules[i].InstallmentNumber
+		}
+		if schedules[i].State != valueobject.ScheduleStatePaid && schedules[i].State != valueobject.ScheduleStateRestructured {
+			schedules[i].State = valueobject.ScheduleStateRestructured
+			schedules[i].UpdatedAt = now
+		}
+	}
+
+	c.InterestRate = newRate
+	c.RepaymentNumberOfInstallments = newInstallments
+	c.RestructureCount++
+	c.UpdatedAt = now
+
+	var newSchedules []entity.InstallmentSchedule
+	if c.ReamortizationStrategy == string(valueobject.ReamortizationStrategyLastInstallment) {
+		var firstUnpaid *entity.InstallmentSchedule
+		for i := range schedules {
+			if schedules[i].State != valueobject.ScheduleStatePaid && schedules[i].State != valueobject.ScheduleStateRestructured {
+				if firstUnpaid == nil || schedules[i].InstallmentNumber < firstUnpaid.InstallmentNumber {
+					firstUnpaid = &schedules[i]
+				}
+			}
+		}
+
+		var prevPMT float64
+		if firstUnpaid != nil {
+			expPrin, _ := strconv.ParseFloat(firstUnpaid.ExpectedPrincipalAmt, 64)
+			expInt, _ := strconv.ParseFloat(firstUnpaid.ExpectedInterestAmt, 64)
+			prevPMT = expPrin + expInt
+		}
+
+		rateVal, _ := strconv.ParseFloat(newRate, 64)
+		daysInYear := service.ResolveDaysInYear(c.DaysInYear, now)
+
+		periodRate := rateVal
+		if c.RepaymentPeriodUnit == string(valueobject.PeriodMonth) || c.RepaymentPeriodUnit == string(valueobject.PeriodMonths) {
+			periodRate = rateVal / 12.0
+		} else if c.RepaymentPeriodUnit == string(valueobject.PeriodWeek) || c.RepaymentPeriodUnit == string(valueobject.PeriodWeeks) {
+			periodRate = rateVal / 52.0
+		} else if c.RepaymentPeriodUnit == string(valueobject.PeriodDay) || c.RepaymentPeriodUnit == string(valueobject.PeriodDays) {
+			periodRate = rateVal / daysInYear
+		}
+
+		var expectedPrincipalArr, expectedInterestArr []float64
+		outstanding := principalVal
+		for i := 0; i < newInstallments; i++ {
+			var interestForPeriod, principalForPeriod float64
+			if i < newInstallments-1 && prevPMT > 0 {
+				interestForPeriod = outstanding * periodRate
+				principalForPeriod = prevPMT - interestForPeriod
+				if principalForPeriod > outstanding {
+					principalForPeriod = outstanding
+				}
+				if principalForPeriod < 0 {
+					principalForPeriod = 0
+				}
+				outstanding -= principalForPeriod
+			} else {
+				principalForPeriod = outstanding
+				interestForPeriod = outstanding * periodRate
+				outstanding = 0
+			}
+			expectedPrincipalArr = append(expectedPrincipalArr, principalForPeriod)
+			expectedInterestArr = append(expectedInterestArr, interestForPeriod)
+		}
+
+		origStartDate := now
+		for i := 1; i <= newInstallments; i++ {
+			dueDate := now
+			if c.RepaymentPeriodUnit == string(valueobject.PeriodMonth) || c.RepaymentPeriodUnit == string(valueobject.PeriodMonths) || c.RepaymentPeriodUnit == "" {
+				targetYear := origStartDate.Year()
+				targetMonth := int(origStartDate.Month()) + i
+				for targetMonth > 12 {
+					targetMonth -= 12
+					targetYear++
+				}
+				for targetMonth < 1 {
+					targetMonth += 12
+					targetYear--
+				}
+				lastDay := time.Date(targetYear, time.Month(targetMonth+1), 0, 0, 0, 0, 0, origStartDate.Location()).Day()
+				day := origStartDate.Day()
+				if day > lastDay {
+					day = lastDay
+				}
+				dueDate = time.Date(targetYear, time.Month(targetMonth), day, origStartDate.Hour(), origStartDate.Minute(), origStartDate.Second(), origStartDate.Nanosecond(), origStartDate.Location())
+			} else if c.RepaymentPeriodUnit == string(valueobject.PeriodWeek) || c.RepaymentPeriodUnit == string(valueobject.PeriodWeeks) {
+				dueDate = origStartDate.AddDate(0, 0, 7*i)
+			} else if c.RepaymentPeriodUnit == string(valueobject.PeriodDay) || c.RepaymentPeriodUnit == string(valueobject.PeriodDays) {
+				dueDate = origStartDate.AddDate(0, 0, i)
+			} else {
+				targetYear := origStartDate.Year()
+				targetMonth := int(origStartDate.Month()) + i
+				for targetMonth > 12 {
+					targetMonth -= 12
+					targetYear++
+				}
+				for targetMonth < 1 {
+					targetMonth += 12
+					targetYear--
+				}
+				lastDay := time.Date(targetYear, time.Month(targetMonth+1), 0, 0, 0, 0, 0, origStartDate.Location()).Day()
+				day := origStartDate.Day()
+				if day > lastDay {
+					day = lastDay
+				}
+				dueDate = time.Date(targetYear, time.Month(targetMonth), day, origStartDate.Hour(), origStartDate.Minute(), origStartDate.Second(), origStartDate.Nanosecond(), origStartDate.Location())
+			}
+
+			dueDate = time.Date(dueDate.Year(), dueDate.Month(), dueDate.Day(), 23, 59, 59, 0, dueDate.Location())
+			schedStartDate := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+
+			prinStr := strconv.FormatFloat(expectedPrincipalArr[i-1], 'f', 4, 64)
+			intStr := strconv.FormatFloat(expectedInterestArr[i-1], 'f', 4, 64)
+
+			sched := entity.InstallmentSchedule{
+				ID:                   ulid.Make().String(),
+				CompanyID:            c.CompanyID,
+				AccountID:            c.ID,
+				InstallmentNumber:    i,
+				DueDate:              dueDate,
+				OriginalDueDate:      dueDate,
+				StartDate:            &schedStartDate,
+				State:                valueobject.ScheduleStatePending,
+				ExpectedPrincipalAmt: prinStr,
+				ExpectedInterestAmt:  intStr,
+				ExpectedFeeAmt:       decimalZero,
+				ExpectedPenaltyAmt:   decimalZero,
+				DuePrincipalAmt:      prinStr,
+				DueInterestAmt:       intStr,
+				DueFeeAmt:            decimalZero,
+				DuePenaltyAmt:        decimalZero,
+				PaidPrincipalAmt:     decimalZero,
+				PaidInterestAmt:      decimalZero,
+				PaidFeeAmt:           decimalZero,
+				PaidPenaltyAmt:       decimalZero,
+				DaysPastDue:          0,
+				CreatedAt:            now,
+				UpdatedAt:            now,
+			}
+			newSchedules = append(newSchedules, sched)
+		}
+	} else {
+		// Generate new schedules reusing the existing schedule generation logic so that
+		// FLAT and DECLINING_BALANCE interest is correctly projected using the new rate.
+		// Temporarily swap OriginalPrincipal to the current outstanding balance so that
+		// service.GenerateSchedules uses the correct base amount.
+		savedOriginalPrincipal := c.OriginalPrincipal
+		c.OriginalPrincipal = c.EodBalancePrincipal
+		newSchedules = c.GenerateSchedules(now)
+		c.OriginalPrincipal = savedOriginalPrincipal
+	}
+
+	// Offset installment numbers to avoid conflicts with the old (now RESTRUCTURED) schedules.
+	for i := range newSchedules {
+		newSchedules[i].InstallmentNumber = maxInstallmentNum + newSchedules[i].InstallmentNumber
+	}
+
+	c.RaiseEvent(event.NewAccountRestructured(
+		c.ID,
+		c.CompanyID,
+		oldInstallments,
+		c.RepaymentNumberOfInstallments,
+		oldRate,
+		c.InterestRate,
+		c.ReamortizationStrategy,
+		oldSchedulesCount,
+		len(newSchedules),
+		now,
+	))
+
+	return newSchedules, nil
+}
+
+func timePtrEqual(a, b *time.Time) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Equal(*b)
+}
+
+func (c *CreditAccount) recalculateAccountState(now time.Time) {
+	// Only transition ACTIVE or IN_ARREARS states. Default, frozen, closed, pending, write_off are excluded.
+	if c.State != valueobject.AccountStateActive && c.State != valueobject.AccountStateInArrears {
+		return
+	}
+
+	var newState valueobject.AccountState
+	var newArrearsDate *time.Time = c.LastSetToArrearsDate
+
+	if IsPastArrearsTolerance(c.DaysPastDue, c.ArrearsTolerancePeriod) {
+		newState = valueobject.AccountStateInArrears
+		if c.LastSetToArrearsDate == nil {
+			newArrearsDate = &now
+		}
+	} else {
+		newState = valueobject.AccountStateActive
+		newArrearsDate = nil
+	}
+
+	if newState != c.State || !timePtrEqual(newArrearsDate, c.LastSetToArrearsDate) {
+		oldState := c.State
+		c.State = newState
+		c.LastSetToArrearsDate = newArrearsDate
+		c.UpdatedAt = now
+
+		if oldState != valueobject.AccountStateInArrears && c.State == valueobject.AccountStateInArrears {
+			duePrincipal, _ := strconv.ParseFloat(c.DuePrincipal, 64)
+			dueInterest, _ := strconv.ParseFloat(c.DueInterest, 64)
+			duePenalty, _ := strconv.ParseFloat(c.DuePenalty, 64)
+			dueFee, _ := strconv.ParseFloat(c.DueFee, 64)
+			totalOverdue := duePrincipal + dueInterest + duePenalty + dueFee
+
+			var overdueDate time.Time
+			if c.LastSetToArrearsDate != nil {
+				overdueDate = *c.LastSetToArrearsDate
+			} else {
+				overdueDate = now
+			}
+
+			c.RaiseEvent(event.NewAccountInArrears(
+				c.ID,
+				c.CompanyID,
+				c.DaysPastDue,
+				overdueDate,
+				strconv.FormatFloat(totalOverdue, 'f', 2, 64),
+			))
+		}
+	}
+}

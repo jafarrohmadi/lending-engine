@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AccountInArrearsEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "type": "string", "enum": ["ACCOUNT_IN_ARREARS"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "company_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "schema_version": { "type": "integer", "enum": [1] },
+    "payload": {
+      "type": "object",
+      "required": [
+        "account_id",
+        "company_id",
+        "state",
+        "days_past_due",
+        "days_in_arrears",
+        "arrears_date"
+      ],
+      "properties": {
+        "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+        "company_id": { "type": "string", "description": "Unique identifier of the company owning the account" },
+        "state": { "type": "string", "enum": ["IN_ARREARS"], "description": "The current state of the account" },
+        "days_past_due": { "type": "integer", "minimum": 0, "description": "Number of days the oldest obligation is overdue" },
+        "days_in_arrears": { "type": "integer", "minimum": 0, "description": "Mirror of DPD (max past due across all obligations)" },
+        "arrears_date": { "type": "string", "format": "date-time", "description": "Timestamp when the account was first set to arrears" }
+      }
+    }
+  }
+}

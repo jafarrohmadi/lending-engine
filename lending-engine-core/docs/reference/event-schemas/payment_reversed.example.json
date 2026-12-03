@@ -1,0 +1,22 @@
+{
+  "event_id": "01J7Z5X4Y3Z2W1V0U9T8S7R6QA",
+  "event_type": "PAYMENT_REVERSED",
+  "occurred_at": "2025-02-01T10:00:00Z",
+  "company_id": "com_12345",
+  "account_id": "acc_67890",
+  "schema_version": 1,
+  "payload": {
+    "account_id": "acc_67890",
+    "company_id": "com_12345",
+    "original_payment_id": "pay_54321",
+    "reversal_payment_id": "txn_887766",
+    "reversal_reference": "REV-EXT-998877",
+    "amount_reversed": "1000.0000",
+    "currency": "IDR",
+    "reversal_reason": "ADMIN_REVERSAL",
+    "principal_reversed": "950.00",
+    "interest_reversed": "50.00",
+    "penalty_reversed": "0.00",
+    "reversed_at": "2025-02-01T10:00:00Z"
+  }
+}

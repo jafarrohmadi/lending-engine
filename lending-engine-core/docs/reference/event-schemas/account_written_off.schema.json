@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AccountWrittenOffEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "type": "string", "enum": ["ACCOUNT_WRITTEN_OFF"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "company_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "schema_version": { "type": "integer", "enum": [1] },
+    "payload": {
+      "type": "object",
+      "required": [
+        "account_id",
+        "company_id",
+        "state",
+        "days_past_due",
+        "principal_written_off",
+        "interest_written_off",
+        "penalty_written_off",
+        "written_off_at"
+      ],
+      "properties": {
+        "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+        "company_id": { "type": "string", "description": "Unique identifier of the company owning the account" },
+        "state": { "type": "string", "enum": ["WRITE_OFF"], "description": "The current state of the account" },
+        "days_past_due": { "type": "integer", "minimum": 0, "description": "Number of days the account was past due when written off" },
+        "principal_written_off": { "type": "string", "description": "Principal amount written off" },
+        "interest_written_off": { "type": "string", "description": "Unpaid interest amount written off" },
+        "penalty_written_off": { "type": "string", "description": "Unpaid penalty amount written off" },
+        "written_off_at": { "type": "string", "format": "date-time", "description": "Timestamp when the write-off occurred" }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+# Environment & Secrets (NEVER commit)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials.json
+*secret.json
+*secret.yaml
+*secret.yml
+
+# Dependencies & Build Outputs
+node_modules/
+dist/
+bin/
+coverage.out
+coverage.html
+
+# Database Backups & Local Artifacts
+backups/
+*.sql.gz
+*.db
+
+# OS & Editor
+.DS_Store
+.idea/
+.vscode/
+*.log

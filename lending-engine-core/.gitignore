@@ -1,0 +1,5 @@
+.agents/
+.continue/
+.idea/
+bin/
+*.exe

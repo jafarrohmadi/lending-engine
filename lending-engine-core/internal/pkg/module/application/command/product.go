@@ -1,0 +1,43 @@
+package command
+
+type CreateProductCommand struct {
+	CompanyID                     string
+	Name                          string
+	RepaymentStructure            string
+	CurrencyCode                  string
+	MinLoanAmount                 string
+	MaxLoanAmount                 string
+	MinTenor                      int
+	MaxTenor                      int
+	MaxRestructureCount           int
+	InterestRate                  string
+	InterestType                  string
+	RepaymentNumberOfInstallments int
+	RepaymentPeriodUnit           string
+	PenaltyRate                   string
+	RepaymentAllocationOrder      string
+	ProcessingFeeValue            string
+	ProcessingFeeType             string
+	ProcessingFeeFrequency        string
+	MinimumPaymentPercentage      string
+	OverpaymentHandling           string
+	ReamortizationStrategy        string
+	RestructureFeeHandling        string
+	ArrearsTolerancePeriod        int
+	DefaultDPDThreshold           int
+	StatementDueDays              int
+	DaysInYear                    string
+	EnableInterestPenaltyCap      bool
+	InterestPenaltyCapPercentage  string
+	BillingCutOffDay              int
+	BillingDueDay                 int
+	PenaltyBookingType            string
+	EnableJournalEntries          bool
+	GLCashAccountCode             string
+	GLPrincipalPortfolioCode      string
+	GLInterestReceivableCode      string
+	GLInterestIncomeCode          string
+	GLPenaltyIncomeCode           string
+	GLFeeIncomeCode               string
+	GLBadDebtExpenseCode          string
+}

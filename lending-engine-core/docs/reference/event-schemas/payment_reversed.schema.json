@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PaymentReversedEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "company_id",
+    "account_id",
+    "schema_version",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "type": "string", "enum": ["PAYMENT_REVERSED"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "company_id": { "type": "string" },
+    "account_id": { "type": "string" },
+    "schema_version": { "type": "integer", "enum": [1] },
+    "payload": {
+      "type": "object",
+      "required": [
+        "account_id",
+        "company_id",
+        "original_payment_id",
+        "reversal_payment_id",
+        "reversal_reference",
+        "amount_reversed",
+        "currency",
+        "reversal_reason",
+        "principal_reversed",
+        "interest_reversed",
+        "penalty_reversed",
+        "reversed_at"
+      ],
+      "properties": {
+        "account_id": { "type": "string", "description": "Unique identifier of the credit account" },
+        "company_id": { "type": "string", "description": "Unique identifier of the company owning the account" },
+        "original_payment_id": { "type": "string", "description": "Unique identifier of the original payment being reversed" },
+        "reversal_payment_id": { "type": "string", "description": "Unique identifier of the reversal transaction" },
+        "reversal_reference": { "type": "string", "description": "System-generated reference for the reversal" },
+        "amount_reversed": { "type": "string", "description": "Total payment amount reversed" },
+        "currency": { "type": "string", "description": "Three-letter ISO currency code" },
+        "reversal_reason": { "type": "string", "description": "Reason for the payment reversal" },
+        "principal_reversed": { "type": "string", "description": "Principal amount reversed" },
+        "interest_reversed": { "type": "string", "description": "Interest amount reversed" },
+        "penalty_reversed": { "type": "string", "description": "Penalty amount reversed" },
+        "reversed_at": { "type": "string", "format": "date-time", "description": "Timestamp when the reversal occurred" }
+      }
+    }
+  }
+}
