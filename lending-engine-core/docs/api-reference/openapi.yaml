@@ -338,9 +338,59 @@ components:
         updated_at: { type: string, format: date-time }
 security:
   - bearerAuth: []
-    tenantIdHeader: []
 paths:
-  /funding-sources:
+  /auth/login:
+    post:
+      summary: Sign in and issue HS256 Bearer JWT
+      description: Authenticate with operator credentials (domain crediq.id) and copy the returned `token` into the Bearer Auth box.
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  description: Operator email on domain crediq.id (handles admin, ops, risk, auditor)
+                password:
+                  type: string
+                  example: lending123
+      responses:
+        '200':
+          description: Authenticated — returns JWT token and user claims
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { type: object }
+  /auth/me:
+    get:
+      summary: Get current authenticated operator claims
+      tags: [Authentication]
+      responses:
+        '200':
+          description: Current JWT user claims
+  /auth/refresh:
+    post:
+      summary: Issue a fresh 24h Bearer JWT
+      tags: [Authentication]
+      responses:
+        '200':
+          description: New JWT token
+  /auth/logout:
+    post:
+      summary: Revoke current Bearer JWT
+      tags: [Authentication]
+      responses:
+        '200':
+          description: Token revoked
+  /funding:
     post:
       summary: Create a new syndicated funding source
       tags: [Funding]

@@ -25,7 +25,7 @@ const scalarHTML = `<!doctype html>
   <script
     id="api-reference"
     data-url="/docs/openapi.yaml"
-    data-configuration='{"theme":"kepler","layout":"modern","defaultHttpClient":{"targetKey":"shell","clientKey":"curl"}}'
+    data-configuration='{"theme":"kepler","layout":"modern","persistAuth":true,"authentication":{"preferredSecurityScheme":"bearerAuth"},"defaultHttpClient":{"targetKey":"shell","clientKey":"curl"}}'
   ></script>
   <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
 </body>
