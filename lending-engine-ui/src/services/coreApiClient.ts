@@ -123,7 +123,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
         borrowerName: String(a.user_id || 'Borrower'),
         borrowerEmail: String(a.user_id || 'borrower').includes('@')
           ? String(a.user_id)
-          : `${String(a.user_id || 'borrower')}@lending.example.com`,
+          : `${String(a.user_id || 'borrower')}@crediq.id`,
         productId: String(a.product_version_id || ''),
         productName: String(a.product_version_id || 'Credit Product'),
         structure: mapStructure(String(a.repayment_structure || '')),

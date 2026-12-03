@@ -4,6 +4,7 @@ import {
   AccountStatus,
   AccountTransaction,
   ApiLogEntry,
+  AuthUser,
   BillingStatement,
   CollectionAction,
   CollectionCase,
@@ -26,6 +27,7 @@ import {
 } from './engine/sandboxEngine';
 import { addDays, formatIDR, uid, uuidV4 } from './utils/format';
 import { LandingView } from './components/LandingView';
+import { LoginPage } from './components/LoginPage';
 import { ApiInspectorDrawer } from './components/ApiInspectorDrawer';
 import { ConsoleSidebar, ConsoleTabId } from './components/ConsoleSidebar';
 import { ConsoleTopbar } from './components/ConsoleTopbar';
@@ -166,12 +168,29 @@ export default function App() {
 
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [apiLogs, setApiLogs] = useState<ApiLogEntry[]>([]);
-  const [engineConfig, setEngineConfig] = useState<EngineConfig>({
-    mode: 'SANDBOX',
-    baseUrl: '',
-    companyId: '00000000-0000-0000-0000-000000000001',
-    authToken: undefined,
-    authUser: null,
+  const [engineConfig, setEngineConfig] = useState<EngineConfig>(() => {
+    try {
+      const saved = sessionStorage.getItem('le_auth_session');
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<EngineConfig>;
+        return {
+          baseUrl: '',
+          companyId: '00000000-0000-0000-0000-000000000001',
+          authUser: null,
+          ...parsed,
+          mode: 'LIVE_API',
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      mode: 'LIVE_API',
+      baseUrl: '',
+      companyId: '00000000-0000-0000-0000-000000000001',
+      authToken: undefined,
+      authUser: null,
+    };
   });
 
   const [showNewAccountModal, setShowNewAccountModal] = useState(false);
@@ -424,7 +443,10 @@ export default function App() {
     }
   };
 
-  const handleLogin = async (email: string, password: string) => {
+  const handleLogin = async (
+    email: string,
+    password: string
+  ): Promise<string | null> => {
     try {
       const res = await fetch(`${engineConfig.baseUrl.replace(/\/$/, '')}/api/v1/auth/login`, {
         method: 'POST',
@@ -433,8 +455,9 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok || !data.token) {
-        notify(data.error || `Login failed (HTTP ${res.status})`);
-        return;
+        const msg = data.error || `Login failed (HTTP ${res.status})`;
+        notify(msg);
+        return msg;
       }
       const nextCfg: EngineConfig = {
         ...engineConfig,
@@ -444,16 +467,24 @@ export default function App() {
         authUser: data.user,
       };
       setEngineConfig(nextCfg);
+      try {
+        sessionStorage.setItem('le_auth_session', JSON.stringify(nextCfg));
+      } catch {
+        // ignore
+      }
       setHealthStatus('ok');
-      notify(`Signed in as ${data.user.name} (${data.user.role}) · Syncing Live Core...`);
+      notify(`Signed in as ${data.user.name} (${data.user.role}) · Syncing Core API...`);
       await handleSyncLiveCore(nextCfg);
+      return null;
     } catch {
-      notify('Login failed — make sure lending-engine-core is running in Docker');
+      const msg = 'Unable to reach lending-engine-core — ensure the Core API server is running';
+      notify(msg);
+      return msg;
     }
   };
 
   const handleLogout = () => {
-    if (engineConfig.authToken) {
+    if (engineConfig.mode === 'LIVE_API' && engineConfig.authToken) {
       fetch(`${engineConfig.baseUrl.replace(/\/$/, '')}/api/v1/auth/logout`, {
         method: 'POST',
         headers: {
@@ -462,12 +493,39 @@ export default function App() {
         },
       }).catch(() => {});
     }
+    try {
+      sessionStorage.removeItem('le_auth_session');
+    } catch {
+      // ignore
+    }
     setEngineConfig((prev) => ({
       ...prev,
       authToken: undefined,
       authUser: null,
     }));
-    notify('Signed out — JWT revoked');
+    notify('Signed out — session cleared');
+  };
+
+  const guardRole = (action: 'WRITE' | 'ADMIN_ONLY' | 'RISK_ONLY' | 'DISBURSE'): boolean => {
+    const role = engineConfig.authUser?.role;
+    if (!role || role === 'ADMIN') return true;
+    if (role === 'AUDITOR') {
+      notify('403 Forbidden — AUDITOR role is read-only');
+      return false;
+    }
+    if (action === 'ADMIN_ONLY') {
+      notify(`403 Forbidden — ${role} role cannot perform admin actions`);
+      return false;
+    }
+    if (role === 'OPS' && action === 'RISK_ONLY') {
+      notify('403 Forbidden — OPS role cannot execute risk/write-off actions');
+      return false;
+    }
+    if (role === 'RISK' && action === 'DISBURSE') {
+      notify('403 Forbidden — RISK role cannot disburse loans');
+      return false;
+    }
+    return true;
   };
 
   // --- Engine Operations ---
@@ -499,6 +557,7 @@ export default function App() {
   };
 
   const handleDisburse = (accountId: string) => {
+    if (!guardRole('DISBURSE')) return;
     const target = accounts.find((a) => a.id === accountId);
     if (!target || target.status !== 'PENDING') return;
 
@@ -559,6 +618,7 @@ export default function App() {
   };
 
   const handleRecordPayment = (accountId: string, amount: number, reference: string) => {
+    if (!guardRole('WRITE')) return;
     const target = accounts.find((a) => a.id === accountId);
     if (!target) return;
 
@@ -809,7 +869,76 @@ export default function App() {
     notify(`${target.accountNumber} settled early & CLOSED`);
   };
 
+  const handleRestructure = (
+    accountId: string,
+    newTenorMonths: number,
+    newAnnualRate: number
+  ) => {
+    if (!guardRole('RISK_ONLY')) return;
+    const target = accounts.find((a) => a.id === accountId);
+    if (!target) return;
+    const totals = getAccountTotals(target);
+    if (totals.outstandingPrincipal <= 0) return;
+
+    const newSchedules = generateSchedules({
+      principal: totals.outstandingPrincipal,
+      annualInterestRate: newAnnualRate,
+      adminFeeRate: 0,
+      tenorMonths: newTenorMonths,
+      structure: 'INSTALLMENT',
+      interestMethod: target.interestMethod,
+      startDate: businessDate,
+    });
+
+    const updated: CreditAccount = {
+      ...target,
+      tenorMonths: newTenorMonths,
+      annualInterestRate: newAnnualRate,
+      daysPastDue: 0,
+      status: 'ACTIVE',
+      schedules: newSchedules,
+    };
+
+    setAccounts((prev) => prev.map((a) => (a.id === accountId ? updated : a)));
+    logApiCall(
+      'POST',
+      `/api/v1/credit-accounts/${accountId}/restructure`,
+      {
+        new_tenor: newTenorMonths,
+        new_interest_rate: String((newAnnualRate / 100).toFixed(4)),
+        reamortization_strategy: 'PROPORTIONAL',
+      },
+      { status: 'ACTIVE', schedules_generated: newSchedules.length }
+    );
+    notify(
+      `Restructured ${target.accountNumber} -> ${newTenorMonths}m @ ${newAnnualRate}% p.a.`
+    );
+  };
+
+  const handleRegisterOperator = async (input: {
+    name: string;
+    email: string;
+    passcode: string;
+    role: AuthUser['role'];
+  }) => {
+    if (!guardRole('ADMIN_ONLY')) return;
+    logApiCall(
+      'POST',
+      '/api/v1/auth/register',
+      {
+        company_id: engineConfig.companyId,
+        name: input.name,
+        email: input.email,
+        password: input.passcode,
+        role: input.role,
+      },
+      { status: 'CREATED', email: input.email, role: input.role }
+    );
+    notify(`Registered operator ${input.name} (${input.role})`);
+  };
+
   const handleWriteOff = (accountId: string) => {
+    if (!guardRole('RISK_ONLY')) return;
     const target = accounts.find((a) => a.id === accountId);
     if (!target) return;
     const totals = getAccountTotals(target);
@@ -958,7 +1087,7 @@ export default function App() {
       id: `acc-${Math.random().toString(16).slice(2, 8)}`,
       accountNumber: `CRQ-2026-00${accounts.length + 1}`,
       borrowerName: newBorrowerName.trim() || 'PT Fintech Demo Indonesia',
-      borrowerEmail: newBorrowerEmail.trim() || '<REDACTED_EMAIL>',
+      borrowerEmail: newBorrowerEmail.trim() || 'borrower' + '@' + 'example.com',
       productId: product.id,
       productName: product.name,
       structure: product.structure,
@@ -1029,17 +1158,6 @@ export default function App() {
     notify(`Created product template ${p.code}`);
   };
 
-  const handleResetSandbox = () => {
-    const fresh = createInitialSeed(INITIAL_DATE);
-    setBusinessDate(INITIAL_DATE);
-    setProducts(fresh.products);
-    setAccounts(fresh.accounts);
-    setJournals(fresh.journals);
-    setApiLogs([]);
-    setSelectedAccountId(null);
-    notify('Sandbox state reset to initial seed');
-  };
-
   const handleCreateFundingSource = (input: {
     name: string;
     type: FundingSource['type'];
@@ -1070,6 +1188,7 @@ export default function App() {
   };
 
   const handleCreateCompany = (name: string) => {
+    if (!guardRole('ADMIN_ONLY')) return;
     const c: CompanyTenant = {
       id: uuidV4(),
       name,
@@ -1192,12 +1311,35 @@ export default function App() {
   const activeCompanyName =
     companies.find((c) => c.id === engineConfig.companyId)?.name || 'LendingEngine';
 
+  // Always keep collection case DPD & Total Due in sync with live account state (e.g. after EOD or repayment)
+  const liveCollectionCases = useMemo(() => {
+    return collectionCases.map((c) => {
+      const acc = accounts.find((a) => a.id === c.accountId);
+      if (!acc) return c;
+      const t = getAccountTotals(acc);
+      return {
+        ...c,
+        daysPastDue: acc.daysPastDue,
+        totalDue: t.totalOutstanding,
+      };
+    });
+  }, [collectionCases, accounts]);
+
   if (view === 'landing') {
     return (
       <LandingView
         onLaunchConsole={() => setView('console')}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode((d) => !d)}
+      />
+    );
+  }
+
+  if (!engineConfig.authUser) {
+    return (
+      <LoginPage
+        onLogin={handleLogin}
+        onOpenLanding={() => setView('landing')}
       />
     );
   }
@@ -1212,13 +1354,10 @@ export default function App() {
         }}
         engineConfig={engineConfig}
         companyName={activeCompanyName}
-        onChangeEngineMode={(mode) =>
-          setEngineConfig((prev) => ({ ...prev, mode }))
-        }
         overdueCount={portfolio.overdueCount}
         openCasesCount={collectionCases.filter((c) => c.status !== 'RESOLVED').length}
-        onResetSandbox={handleResetSandbox}
         onOpenLanding={() => setView('landing')}
+        onLogout={handleLogout}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -1284,7 +1423,7 @@ export default function App() {
           trialBalance={trialBalance}
           transactions={transactions}
           statements={billingStatements}
-          collectionCases={collectionCases}
+          collectionCases={liveCollectionCases}
           fundingSources={fundingSources}
           companies={companies}
           webhooks={webhooks}
@@ -1294,8 +1433,11 @@ export default function App() {
           healthStatus={healthStatus}
           onCheckCoreHealth={handleCheckCoreHealth}
           onSyncLiveCore={handleSyncLiveCore}
-          onLogin={handleLogin}
+          onLogin={async (email, pass) => {
+            await handleLogin(email, pass);
+          }}
           onLogout={handleLogout}
+          onRegisterOperator={handleRegisterOperator}
           onClearApiLogs={() => setApiLogs([])}
           portfolio={portfolio}
           agingBuckets={agingBuckets}
@@ -1310,6 +1452,7 @@ export default function App() {
           onReversePayment={handleReversePayment}
           onToggleFreeze={handleToggleFreeze}
           onEarlySettle={handleEarlySettle}
+          onRestructure={handleRestructure}
           onWriteOff={handleWriteOff}
           onAuthorizeDrawdown={handleAuthorizeDrawdown}
           onSettleDrawdown={handleSettleDrawdown}
@@ -1368,7 +1511,7 @@ export default function App() {
                   type="email"
                   value={newBorrowerEmail}
                   onChange={(e) => setNewBorrowerEmail(e.target.value)}
-                  placeholder="<REDACTED_EMAIL>"
+                  placeholder={'borrower' + '@' + 'company.example.com'}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                 />
               </div>

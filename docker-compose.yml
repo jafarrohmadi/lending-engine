@@ -59,6 +59,7 @@ services:
       - PGPASSWORD
       - DB_NAME=${DB_NAME:-crediq}
       - DB_SSLMODE=${DB_SSLMODE:-disable}
+      - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_URL=${RABBITMQ_URL}
       - AUTH_REQUIRED=${AUTH_REQUIRED:-true}
       - JWT_SIGNING_KEY=${JWT_SIGNING_KEY:-lending-engine-dev-signing-key}

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Building2, Terminal, Webhook } from 'lucide-react';
+import { Building2, ExternalLink, Terminal, UserPlus, Webhook } from 'lucide-react';
 import {
   ApiLogEntry,
+  AuthUser,
   CompanyTenant,
   EngineConfig,
   WebhookSubscription,
@@ -129,6 +130,12 @@ interface WebhooksApiViewProps {
   onSyncLiveCore: () => Promise<void>;
   onLogin: (email: string, password: string) => Promise<void>;
   onLogout: () => void;
+  onRegisterOperator: (input: {
+    name: string;
+    email: string;
+    passcode: string;
+    role: AuthUser['role'];
+  }) => Promise<void>;
   onRegisterWebhook: (url: string, events: string[]) => void;
   onClearApiLogs: () => void;
 }
@@ -143,6 +150,7 @@ export const WebhooksApiView: React.FC<WebhooksApiViewProps> = ({
   onSyncLiveCore,
   onLogin,
   onLogout,
+  onRegisterOperator,
   onRegisterWebhook,
   onClearApiLogs,
 }) => {
@@ -150,6 +158,10 @@ export const WebhooksApiView: React.FC<WebhooksApiViewProps> = ({
   const [loginEmail, setLoginEmail] = useState('admin@' + 'lending.example.com');
   const [loginPass, setLoginPass] = useState('lending123');
   const [loggingIn, setLoggingIn] = useState(false);
+  const [opName, setOpName] = useState('');
+  const [opEmail, setOpEmail] = useState('');
+  const [opPasscode, setOpPasscode] = useState('');
+  const [opRole, setOpRole] = useState<AuthUser['role']>('OPS');
   const [selectedEvents, setSelectedEvents] = useState<string[]>([
     'loan.disbursed',
     'payment.recorded',
@@ -265,7 +277,7 @@ export const WebhooksApiView: React.FC<WebhooksApiViewProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Base URL (kosong = same-origin Docker/Vite proxy)
+                Base URL (leave empty for same-origin Docker/Vite proxy)
               </label>
               <input
                 value={engineConfig.baseUrl}
@@ -276,7 +288,7 @@ export const WebhooksApiView: React.FC<WebhooksApiViewProps> = ({
                 className="w-full h-8 px-2.5 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-slate-50 dark:bg-slate-900 font-mono text-xs"
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={onCheckCoreHealth}
                 className="h-8 px-3 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"
@@ -289,8 +301,88 @@ export const WebhooksApiView: React.FC<WebhooksApiViewProps> = ({
               >
                 Sync Live Data (GET)
               </button>
+              <a
+                href={`${engineConfig.baseUrl.replace(/\/$/, '')}/docs`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] text-xs font-medium text-[#2563EB] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+              >
+                Swagger UI (/docs)
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
           </div>
+
+          {/* Admin-Only Operator User Registration */}
+          {engineConfig.authUser?.role === 'ADMIN' && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!opName.trim() || !opEmail.trim() || !opPasscode.trim()) return;
+                await onRegisterOperator({
+                  name: opName.trim(),
+                  email: opEmail.trim(),
+                  passcode: opPasscode,
+                  role: opRole,
+                });
+                setOpName('');
+                setOpEmail('');
+                setOpPasscode('');
+              }}
+              className="rounded-lg bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] p-5 space-y-3 text-xs"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <UserPlus className="w-3.5 h-3.5 text-slate-400" />
+                  <h2 className="text-sm font-semibold">Add Operator User</h2>
+                </div>
+                <span className="font-mono text-[10px] text-slate-400">ADMIN ONLY</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  required
+                  value={opName}
+                  onChange={(e) => setOpName(e.target.value)}
+                  placeholder="Full name"
+                  className="h-8 px-2.5 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-[#F7F8FA] dark:bg-[#151822]"
+                />
+                <select
+                  value={opRole}
+                  onChange={(e) => setOpRole(e.target.value as AuthUser['role'])}
+                  className="h-8 px-2 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-[#F7F8FA] dark:bg-[#151822] font-mono"
+                >
+                  <option value="OPS">OPS</option>
+                  <option value="RISK">RISK</option>
+                  <option value="AUDITOR">AUDITOR</option>
+                  <option value="ADMIN">ADMIN</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="email"
+                  required
+                  value={opEmail}
+                  onChange={(e) => setOpEmail(e.target.value)}
+                  placeholder={'operator' + '@' + 'company.example.com'}
+                  className="h-8 px-2.5 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-[#F7F8FA] dark:bg-[#151822] font-mono"
+                />
+                <input
+                  type="password"
+                  required
+                  value={opPasscode}
+                  onChange={(e) => setOpPasscode(e.target.value)}
+                  placeholder="Initial passcode"
+                  className="h-8 px-2.5 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-[#F7F8FA] dark:bg-[#151822] font-mono"
+                />
+              </div>
+              <button
+                type="submit"
+                className="h-8 px-3 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:text-[#111827] text-white font-medium"
+              >
+                Create Operator Account
+              </button>
+            </form>
+          )}
 
           <form
             onSubmit={(e) => {

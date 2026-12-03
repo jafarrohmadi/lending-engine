@@ -84,7 +84,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {visible.map((tx) => (
                   <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="px-4 py-2.5 font-mono">
+                    <td className="px-4 py-2.5 font-mono whitespace-nowrap">
                       <div className="text-slate-900 dark:text-slate-100">{tx.createdAt}</div>
                       <div className="text-[10px] text-slate-400">{tx.id}</div>
                     </td>
@@ -257,10 +257,10 @@ export const StatementsView: React.FC<StatementsViewProps> = ({
                     </button>
                     <div className="font-mono text-[10px] text-slate-400">{st.accountNumber}</div>
                   </td>
-                  <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400">
+                  <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                     {st.cycleStart} → {st.cycleEnd}
                   </td>
-                  <td className="px-4 py-2.5">{st.dueDate}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">{st.dueDate}</td>
                   <td className="px-4 py-2.5 text-right font-semibold text-slate-900 dark:text-slate-100">
                     {formatIDR(st.statementBalance)}
                   </td>
@@ -371,7 +371,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                       }`}
                     >
-                      <td className="px-4 py-2.5">
+                      <td className="px-4 py-2.5 whitespace-nowrap">
                         <div className="font-medium text-slate-900 dark:text-slate-100">
                           {c.borrowerName}
                         </div>
@@ -379,7 +379,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                           {c.id} · {c.accountNumber}
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400">
+                      <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {c.assignedAgent}
                       </td>
                       <td className="px-4 py-2.5 text-center font-mono font-semibold text-rose-600 dark:text-rose-400">

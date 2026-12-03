@@ -17,7 +17,7 @@ fi
 echo "OK: 401 Unauthorized enforced"
 
 echo "==> 3. Login as AUDITOR and verify RBAC blocks write (expect 403)"
-DOMAIN="lending.example.com"
+DOMAIN="crediq.id"
 AUDITOR_EMAIL="auditor@${DOMAIN}"
 AUDITOR_TOKEN=$(curl -fsS -X POST "${BASE_URL}/api/v1/auth/login" \
   -H "Content-Type: application/json" \

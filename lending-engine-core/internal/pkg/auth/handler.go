@@ -48,7 +48,7 @@ func NewAuthHandler(db *sqlx.DB, log logger.ILogger) *AuthHandler {
 		log:      log,
 		attempts: make(map[string][]time.Time),
 	}
-	if !strings.EqualFold(os.Getenv("APP_ENV"), "production") {
+	if !strings.EqualFold(os.Getenv("APP_ENV"), "production") || strings.EqualFold(os.Getenv("SEED_DEMO_USERS"), "true") {
 		h.seedDefaultUsers()
 	}
 	h.loadRevokedTokens()
@@ -115,7 +115,7 @@ func (h *AuthHandler) seedDefaultUsers() {
 	hash := string(hashBytes)
 	companyID := "00000000-0000-0000-0000-000000000001"
 
-	domain := "lending.example.com"
+	domain := "crediq.id"
 	seeds := []struct {
 		id, handle, name, role string
 	}{

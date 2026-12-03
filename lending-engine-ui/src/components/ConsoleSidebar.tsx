@@ -4,7 +4,7 @@ import {
   Landmark,
   Layers,
   LayoutDashboard,
-  RefreshCw,
+  LogOut,
   Settings,
   ShieldAlert,
   Wallet,
@@ -24,11 +24,10 @@ interface ConsoleSidebarProps {
   onSelectTab: (tab: ConsoleTabId) => void;
   engineConfig: EngineConfig;
   companyName: string;
-  onChangeEngineMode: (mode: 'SANDBOX' | 'LIVE_API') => void;
   overdueCount: number;
   openCasesCount: number;
-  onResetSandbox: () => void;
   onOpenLanding: () => void;
+  onLogout: () => void;
 }
 
 export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
@@ -36,11 +35,10 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
   onSelectTab,
   engineConfig,
   companyName,
-  onChangeEngineMode,
   overdueCount,
   openCasesCount,
-  onResetSandbox,
   onOpenLanding,
+  onLogout,
 }) => {
   const sections: Array<{
     title: string;
@@ -91,14 +89,9 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
             {companyName}
           </div>
           <div className="flex items-center gap-1.5 mt-0.5">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                engineConfig.mode === 'LIVE_API' ? 'bg-emerald-500' : 'bg-[#2563EB]'
-              }`}
-            />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
-              {engineConfig.mode === 'LIVE_API' ? 'LIVE CORE' : 'SANDBOX'} ·{' '}
-              {engineConfig.companyId.slice(-6)}
+              CORE API · {engineConfig.companyId.slice(-6)}
             </span>
           </div>
         </div>
@@ -153,55 +146,38 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
         {engineConfig.authUser && (
           <div className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#151822] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.07] flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-[#0F172A] dark:text-white truncate">
-                {engineConfig.authUser.name}
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-[#0F172A] dark:text-white truncate">
+                  {engineConfig.authUser.name}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-mono text-[9px] font-semibold shrink-0">
+                  {engineConfig.authUser.role}
+                </span>
               </div>
-              <div className="text-[10px] font-mono text-slate-400 truncate">
+              <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
                 {engineConfig.authUser.email}
               </div>
             </div>
-            <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-mono text-[9px] font-semibold shrink-0">
-              {engineConfig.authUser.role}
-            </span>
+            <button
+              onClick={onLogout}
+              title="Sign out"
+              className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        <div className="grid grid-cols-2 p-0.5 rounded-lg bg-slate-200/70 dark:bg-[#141720] text-[11px] font-medium">
-          <button
-            onClick={() => onChangeEngineMode('SANDBOX')}
-            className={`py-1.5 rounded-md text-center transition-all ${
-              engineConfig.mode === 'SANDBOX'
-                ? 'bg-white dark:bg-[#1F2433] text-[#0F172A] dark:text-white font-semibold shadow-sm'
-                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
-            }`}
-          >
-            Sandbox
-          </button>
-          <button
-            onClick={() => onChangeEngineMode('LIVE_API')}
-            className={`py-1.5 rounded-md text-center transition-all flex items-center justify-center gap-1.5 ${
-              engineConfig.mode === 'LIVE_API'
-                ? 'bg-white dark:bg-[#1F2433] text-emerald-700 dark:text-emerald-400 font-semibold shadow-sm'
-                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                engineConfig.mode === 'LIVE_API' ? 'bg-emerald-500' : 'bg-slate-400'
-              }`}
-            />
-            Live Core
-          </button>
-        </div>
-
         <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
-          <button
-            onClick={onResetSandbox}
+          <a
+            href={`${engineConfig.baseUrl.replace(/\/$/, '')}/docs`}
+            target="_blank"
+            rel="noreferrer"
             className="inline-flex items-center gap-1 hover:text-[#0F172A] dark:hover:text-slate-200 transition-colors"
           >
-            <RefreshCw className="w-3 h-3" />
-            Reset Seed
-          </button>
+            Swagger Docs
+            <ExternalLink className="w-3 h-3" />
+          </a>
           <button
             onClick={onOpenLanding}
             className="inline-flex items-center gap-1 hover:text-[#0F172A] dark:hover:text-slate-200 transition-colors"

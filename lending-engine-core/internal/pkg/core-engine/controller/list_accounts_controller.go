@@ -64,7 +64,7 @@ func (c *ListAccountsController) Handle(w http.ResponseWriter, r *http.Request) 
 		companyID,
 	)
 	if err != nil {
-		response.JSON(w, http.StatusInternalServerError, response.BuildErrorResponse(response.InternalServerError))
+		response.JSON(w, http.StatusInternalServerError, response.BuildErrorResponse(response.GenericServerError))
 		return
 	}
 	if accounts == nil {

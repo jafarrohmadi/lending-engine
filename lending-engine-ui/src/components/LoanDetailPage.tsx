@@ -21,6 +21,7 @@ interface LoanDetailPageProps {
   onReversePayment: (accountId: string, paymentId: string) => void;
   onToggleFreeze: (accountId: string) => void;
   onEarlySettle: (accountId: string) => void;
+  onRestructure: (accountId: string, newTenorMonths: number, newAnnualRate: number) => void;
   onWriteOff: (accountId: string) => void;
   onAuthorizeDrawdown: (accountId: string, merchant: string, amount: number) => void;
   onSettleDrawdown: (accountId: string, drawdownId: string) => void;
@@ -39,12 +40,16 @@ export const LoanDetailPage: React.FC<LoanDetailPageProps> = ({
   onReversePayment,
   onToggleFreeze,
   onEarlySettle,
+  onRestructure,
   onWriteOff,
   onAuthorizeDrawdown,
   onSettleDrawdown,
 }) => {
   const [subTab, setSubTab] = useState<LoanSubTab>('overview');
   const [copied, setCopied] = useState(false);
+  const [showRestructure, setShowRestructure] = useState(false);
+  const [restructureTenor, setRestructureTenor] = useState(String(Math.max(3, account.tenorMonths + 3)));
+  const [restructureRate, setRestructureRate] = useState(String(Math.max(6, account.annualInterestRate - 4)));
 
   const totals = useMemo(() => getAccountTotals(account), [account]);
   const [payAmount, setPayAmount] = useState(() =>
@@ -164,6 +169,12 @@ export const LoanDetailPage: React.FC<LoanDetailPageProps> = ({
                   Early Settle
                 </button>
                 <button
+                  onClick={() => setShowRestructure((v) => !v)}
+                  className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] text-xs font-medium text-[#2563EB] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                >
+                  Restructure
+                </button>
+                <button
                   onClick={() => onWriteOff(account.id)}
                   className="h-8 px-3 rounded-md border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-[#11131A] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                 >
@@ -182,6 +193,67 @@ export const LoanDetailPage: React.FC<LoanDetailPageProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Inline Restructure Panel */}
+      {showRestructure && canTransact && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onRestructure(
+              account.id,
+              Math.max(1, Number(restructureTenor) || account.tenorMonths),
+              Math.max(0, Number(restructureRate) || account.annualInterestRate)
+            );
+            setShowRestructure(false);
+          }}
+          className="rounded-lg bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-500/30 p-4 flex flex-wrap items-end gap-3 text-xs"
+        >
+          <div className="min-w-[180px] flex-1">
+            <div className="font-semibold text-[#0F172A] dark:text-white">
+              Restructure Remaining Principal ({formatIDR(totals.outstandingPrincipal)})
+            </div>
+            <div className="text-[11px] text-slate-500">
+              Re-amortizes unpaid balance into new tenor &amp; interest rate (`POST /restructure`).
+            </div>
+          </div>
+          <div className="w-28">
+            <label className="block text-[10px] font-medium text-slate-500 mb-1">New Tenor (mo)</label>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              value={restructureTenor}
+              onChange={(e) => setRestructureTenor(e.target.value)}
+              className="w-full h-8 px-2.5 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] font-mono"
+            />
+          </div>
+          <div className="w-28">
+            <label className="block text-[10px] font-medium text-slate-500 mb-1">New Rate (% p.a.)</label>
+            <input
+              type="number"
+              step="0.5"
+              min={0}
+              max={48}
+              value={restructureRate}
+              onChange={(e) => setRestructureRate(e.target.value)}
+              className="w-full h-8 px-2.5 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] font-mono"
+            />
+          </div>
+          <button
+            type="submit"
+            className="h-8 px-3.5 rounded-md bg-[#111827] dark:bg-white dark:text-[#111827] text-white font-medium"
+          >
+            Apply Restructure
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowRestructure(false)}
+            className="h-8 px-2.5 text-slate-500 hover:text-slate-800"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
 
       {/* 4-Column Hairline Account KPI Strip */}
       <div className="rounded-lg bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E5E7EB] dark:divide-[#1E2230]">

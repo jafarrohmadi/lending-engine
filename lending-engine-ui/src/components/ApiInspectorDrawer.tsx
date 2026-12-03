@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, Server, Terminal, Trash2, X } from 'lucide-react';
+import { Globe, Terminal, Trash2, X } from 'lucide-react';
 import { ApiLogEntry, EngineConfig } from '../types/lending';
 
 interface ApiInspectorDrawerProps {
@@ -33,7 +33,7 @@ export const ApiInspectorDrawer: React.FC<ApiInspectorDrawerProps> = ({
             <div>
               <h3 className="text-sm font-extrabold">lending-engine-core API Inspector</h3>
               <p className="text-[11px] text-slate-500">
-                Switch between Sandbox Engine &amp; Live REST Backend
+                Live REST Core API connection &amp; request stream
               </p>
             </div>
           </div>
@@ -45,31 +45,11 @@ export const ApiInspectorDrawer: React.FC<ApiInspectorDrawerProps> = ({
           </button>
         </div>
 
-        {/* Mode Config */}
+        {/* Core API Config */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 space-y-3.5">
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-            <button
-              onClick={() => onChangeConfig({ ...config, mode: 'SANDBOX' })}
-              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                config.mode === 'SANDBOX'
-                  ? 'bg-white dark:bg-slate-900 text-[#1D4ED8] shadow-sm'
-                  : 'text-slate-500'
-              }`}
-            >
-              <Server className="w-3.5 h-3.5" />
-              Interactive Sandbox
-            </button>
-            <button
-              onClick={() => onChangeConfig({ ...config, mode: 'LIVE_API' })}
-              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                config.mode === 'LIVE_API'
-                  ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-sm'
-                  : 'text-slate-500'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              Live lending-engine-core API
-            </button>
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+            <Globe className="w-3.5 h-3.5 shrink-0" />
+            <span>Connected to Live lending-engine-core API</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -80,7 +60,7 @@ export const ApiInspectorDrawer: React.FC<ApiInspectorDrawerProps> = ({
               <input
                 value={config.baseUrl}
                 onChange={(e) => onChangeConfig({ ...config, baseUrl: e.target.value })}
-                placeholder="http://localhost:8080"
+                placeholder="Same-origin (/api/v1/*)"
                 className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
               />
             </div>
@@ -96,13 +76,11 @@ export const ApiInspectorDrawer: React.FC<ApiInspectorDrawerProps> = ({
             </div>
           </div>
 
-          {config.mode === 'LIVE_API' && (
-            <p className="text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-xl px-3 py-2">
-              Live mode forwards mutations to <code>{config.baseUrl}</code> with{' '}
-              <code>X-Company-Id</code> &amp; auto-generated <code>X-Idempotency-Key</code>. If
-              the server is unreachable, it safely falls back to local sandbox state.
-            </p>
-          )}
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+            All requests are forwarded to <code>{config.baseUrl || 'same-origin /api/v1/*'}</code>{' '}
+            with <code>X-Company-Id</code>, JWT Bearer auth, and auto-generated{' '}
+            <code>X-Idempotency-Key</code>.
+          </p>
         </div>
 
         {/* Request Log Stream */}

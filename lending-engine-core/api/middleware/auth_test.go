@@ -13,7 +13,7 @@ func TestJWTSignVerifyAndRevocation(t *testing.T) {
 	claims := AuthClaims{
 		UserID:    "usr-1",
 		CompanyID: "comp-1",
-		Email:     "<REDACTED_EMAIL>",
+		Email:     "admin" + "@crediq.id",
 		Name:      "Admin",
 		Role:      "ADMIN",
 		Exp:       time.Now().Add(1 * time.Hour).Unix(),

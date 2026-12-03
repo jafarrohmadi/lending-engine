@@ -4,6 +4,7 @@ import {
   AccountStatus,
   AccountTransaction,
   ApiLogEntry,
+  AuthUser,
   BillingStatement,
   CollectionAction,
   CollectionCase,
@@ -87,6 +88,12 @@ interface ConsoleWorkspaceProps {
   onSyncLiveCore: () => Promise<void>;
   onLogin: (email: string, password: string) => Promise<void>;
   onLogout: () => void;
+  onRegisterOperator: (input: {
+    name: string;
+    email: string;
+    passcode: string;
+    role: AuthUser['role'];
+  }) => Promise<void>;
   onClearApiLogs: () => void;
   portfolio: {
     totalPrincipalDisbursed: number;
@@ -113,6 +120,7 @@ interface ConsoleWorkspaceProps {
   onReversePayment: (accountId: string, paymentId: string) => void;
   onToggleFreeze: (accountId: string) => void;
   onEarlySettle: (accountId: string) => void;
+  onRestructure: (accountId: string, newTenorMonths: number, newAnnualRate: number) => void;
   onWriteOff: (accountId: string) => void;
   onAuthorizeDrawdown: (accountId: string, merchant: string, amount: number) => void;
   onSettleDrawdown: (accountId: string, drawdownId: string) => void;
@@ -199,6 +207,7 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
   onSyncLiveCore,
   onLogin,
   onLogout,
+  onRegisterOperator,
   onClearApiLogs,
   portfolio,
   agingBuckets,
@@ -213,6 +222,7 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
   onReversePayment,
   onToggleFreeze,
   onEarlySettle,
+  onRestructure,
   onWriteOff,
   onAuthorizeDrawdown,
   onSettleDrawdown,
@@ -572,6 +582,7 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
             onReversePayment={onReversePayment}
             onToggleFreeze={onToggleFreeze}
             onEarlySettle={onEarlySettle}
+            onRestructure={onRestructure}
             onWriteOff={onWriteOff}
             onAuthorizeDrawdown={onAuthorizeDrawdown}
             onSettleDrawdown={onSettleDrawdown}
@@ -1202,6 +1213,7 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
               onSyncLiveCore={onSyncLiveCore}
               onLogin={onLogin}
               onLogout={onLogout}
+              onRegisterOperator={onRegisterOperator}
               onRegisterWebhook={onRegisterWebhook}
               onClearApiLogs={onClearApiLogs}
             />

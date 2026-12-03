@@ -1,0 +1,44 @@
+# ==============================================================================
+# Caddyfile: Lending Engine (crediq.id) & TANDING (tanding.crediq.id)
+# Auto SSL via Let's Encrypt
+# ==============================================================================
+
+# Direct HTTP -> 301 Redirect to canonical HTTPS
+http://crediq.id, http://www.crediq.id {
+    redir https://crediq.id{uri} permanent
+}
+
+:80, http://54.169.101.248 {
+    reverse_proxy lending-engine-ui:80
+}
+
+# Canonical Host Consolidation: 301 Redirect www to Apex
+www.crediq.id {
+    redir https://crediq.id{uri} permanent
+}
+
+# Main Lending Engine Web Console & API Proxy (crediq.id)
+crediq.id {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    }
+
+    encode zstd gzip
+    reverse_proxy lending-engine-ui:80
+
+    log {
+        output stdout
+        format json
+    }
+}
+
+# TANDING Platform Portal & API (preserved untouched)
+tanding.crediq.id {
+    encode zstd gzip
+    reverse_proxy tanding-app:8000
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+    }
+}

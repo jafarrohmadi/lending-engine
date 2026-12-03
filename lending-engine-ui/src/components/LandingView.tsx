@@ -289,8 +289,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
               <div>
                 <h3 className="text-lg font-semibold">Multi-Tenant RBAC, JWT &amp; Idempotency</h3>
                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                  Built-in cross-tenant isolation (`X-Company-Id`), role-based authorization
-                  (`ADMIN`, `OPS`, `RISK`, `AUDITOR`), audit trails, and transactional outbox webhooks.
+                  Built-in cross-tenant isolation (<code className="font-mono text-xs">X-Company-Id</code>), role-based authorization
+                  (<code className="font-mono text-xs">ADMIN</code>, <code className="font-mono text-xs">OPS</code>, <code className="font-mono text-xs">RISK</code>, <code className="font-mono text-xs">AUDITOR</code>), audit trails, and transactional outbox webhooks.
                 </p>
               </div>
             </div>
@@ -361,8 +361,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
               Inspect live disbursements, waterfalls, and balanced ledgers.
             </h2>
             <p className="text-sm text-slate-400">
-              Start in deterministic Sandbox Mode immediately, or connect your Docker{' '}
-              <code className="font-mono text-xs text-slate-200">lending-engine-core</code> with JWT auth.
+              Sign in with JWT &amp; RBAC to operate your self-hosted{' '}
+              <code className="font-mono text-xs text-slate-200">lending-engine-core</code> instance or explore the interactive Swagger docs at <code className="font-mono text-xs text-slate-200">/docs</code>.
             </p>
           </div>
           <button

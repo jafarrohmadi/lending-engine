@@ -79,6 +79,8 @@ func NewConfig() *AppConfig {
 	}
 	if v := os.Getenv("RABBITMQ_URL"); v != "" {
 		cfg.RabbitMQ.URL = v
+	} else if host := os.Getenv("RABBITMQ_HOST"); host != "" {
+		cfg.RabbitMQ.URL = "amqp://guest:guest@" + host + ":5672/"
 	}
 
 	// Default fallback values
