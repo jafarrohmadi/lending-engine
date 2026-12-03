@@ -211,7 +211,7 @@ func (c *CreditAccount) Disburse(now time.Time, author string) (*entity.CreditTr
 	}
 
 	c.State = valueobject.AccountStateActive
-	if c.RepaymentStructure == valueobject.RepaymentStructureStatementBased {
+	if c.RepaymentStructure == valueobject.RepaymentStructureStatement {
 		// Revolving VCC starts ACTIVE with full credit limit available until drawdowns settle
 		c.OriginalPrincipal = decimalZero
 		c.EodBalancePrincipal = decimalZero
