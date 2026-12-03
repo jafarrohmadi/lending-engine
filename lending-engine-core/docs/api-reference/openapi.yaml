@@ -8,6 +8,8 @@ info:
     Idempotency, Pessimistic Locking, and OJK 100% Cap enforcement.
     All monetary values use DECIMAL(20,4) precision.
 servers:
+  - url: https://crediq.id/api/v1
+    description: Production server (crediq.id)
   - url: http://localhost:8080/api/v1
     description: Local development server
 components:

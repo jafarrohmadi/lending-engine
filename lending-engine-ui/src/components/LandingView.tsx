@@ -193,7 +193,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
           <span>LendingEngine · MIT License</span>
           <div className="flex items-center gap-4 font-mono">
             <a href="/docs" target="_blank" rel="noreferrer" className="hover:text-[#0F172A] dark:hover:text-white">
-              Swagger (/docs)
+              API Docs (/docs)
             </a>
             <a href="/docs/openapi.yaml" target="_blank" rel="noreferrer" className="hover:text-[#0F172A] dark:hover:text-white">
               OpenAPI YAML

@@ -198,7 +198,7 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
             rel="noreferrer"
             className="inline-flex items-center gap-1 hover:text-[#0F172A] dark:hover:text-slate-200 transition-colors"
           >
-            Swagger Docs
+            API Docs
             <ExternalLink className="w-3 h-3" />
           </a>
           <button

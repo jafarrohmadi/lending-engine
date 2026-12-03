@@ -13,31 +13,21 @@ import (
 	"github.com/crediq/core/pkg/logger"
 )
 
-const swaggerHTML = `<!doctype html>
+const scalarHTML = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>lending-engine-core — API Reference</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
-  <style>
-    body { margin: 0; background: #F7F8FA; }
-    .swagger-ui .topbar { background-color: #111827; }
-  </style>
+  <title>LendingEngine — API Reference</title>
+  <style>body { margin: 0; }</style>
 </head>
 <body>
-  <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-  <script>
-    window.onload = function () {
-      window.ui = SwaggerUIBundle({
-        url: '/docs/openapi.yaml',
-        dom_id: '#swagger-ui',
-        deepLinking: true,
-        persistAuthorization: true
-      });
-    };
-  </script>
+  <script
+    id="api-reference"
+    data-url="/docs/openapi.yaml"
+    data-configuration='{"theme":"kepler","layout":"modern","defaultHttpClient":{"targetKey":"shell","clientKey":"curl"}}'
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
 </body>
 </html>`
 
@@ -57,17 +47,19 @@ func NewRouter(log logger.ILogger) *chi.Mux {
 		_, _ = w.Write([]byte(`{"status":"ok","service":"lending-engine-core"}`))
 	})
 
-	// Interactive Swagger UI + OpenAPI spec (enabled unless ENABLE_API_DOCS=false)
+	// Interactive Scalar API Reference + OpenAPI spec (enabled unless ENABLE_API_DOCS=false)
 	if !strings.EqualFold(os.Getenv("ENABLE_API_DOCS"), "false") {
 		r.Get("/docs/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/yaml")
 			http.ServeFile(w, r, "docs/api-reference/openapi.yaml")
 		})
-		r.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
+		serveScalar := func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(swaggerHTML))
-		})
+			_, _ = w.Write([]byte(scalarHTML))
+		}
+		r.Get("/docs", serveScalar)
+		r.Get("/scalar", serveScalar)
 	}
 
 	return r
