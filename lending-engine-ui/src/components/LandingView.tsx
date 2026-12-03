@@ -53,6 +53,15 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <a href="#deploy" className="hover:text-[#0F172A] dark:hover:text-white transition-colors">
               Self-Host
             </a>
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-[#2563EB] dark:text-blue-400 hover:underline transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>API Docs</span>
+            </a>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -107,11 +116,21 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </span>
               </button>
               <a
-                href="#architecture"
+                href="/docs"
+                target="_blank"
+                rel="noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white dark:bg-[#11131A] ring-1 ring-slate-900/[0.08] dark:ring-white/10 hover:ring-slate-900/20 text-sm font-medium text-slate-700 dark:text-slate-200 transition-all"
               >
-                <Terminal className="w-4 h-4 text-[#2563EB]" />
-                <span>Explore Engine</span>
+                <BookOpen className="w-4 h-4 text-[#2563EB]" />
+                <span>API Docs (OpenAPI v1)</span>
+                <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />
+              </a>
+              <a
+                href="#architecture"
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-full text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white transition-all"
+              >
+                <Terminal className="w-4 h-4 text-slate-400" />
+                <span>Architecture</span>
               </a>
             </div>
 
@@ -362,24 +381,48 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </h2>
             <p className="text-sm text-slate-400">
               Sign in with JWT &amp; RBAC to operate your self-hosted{' '}
-              <code className="font-mono text-xs text-slate-200">lending-engine-core</code> instance or explore the interactive Swagger docs at <code className="font-mono text-xs text-slate-200">/docs</code>.
+              <code className="font-mono text-xs text-slate-200">lending-engine-core</code> instance or explore the interactive Swagger docs at{' '}
+              <a href="/docs" target="_blank" rel="noreferrer" className="font-mono text-xs text-blue-300 underline hover:text-blue-200">
+                /docs
+              </a>
+              .
             </p>
           </div>
-          <button
-            onClick={onLaunchConsole}
-            className="group shrink-0 inline-flex items-center gap-3 pl-5 pr-2 py-2.5 rounded-full bg-white text-[#111827] hover:bg-slate-100 text-sm font-semibold transition-all"
-          >
-            <span>Open Console</span>
-            <span className="w-7 h-7 rounded-full bg-black/5 flex items-center justify-center transition-transform group-hover:translate-x-0.5">
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/10 hover:bg-white/15 ring-1 ring-white/15 text-white text-sm font-medium transition-all"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>API Docs</span>
+              <ArrowUpRight className="w-3.5 h-3.5 opacity-75" />
+            </a>
+            <button
+              onClick={onLaunchConsole}
+              className="group inline-flex items-center gap-3 pl-5 pr-2 py-2.5 rounded-full bg-white text-[#111827] hover:bg-slate-100 text-sm font-semibold transition-all"
+            >
+              <span>Open Console</span>
+              <span className="w-7 h-7 rounded-full bg-black/5 flex items-center justify-center transition-transform group-hover:translate-x-0.5">
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          </div>
         </div>
       </section>
 
       <footer className="max-w-6xl mx-auto px-6 py-8 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
         <span>LendingEngine · Core Credit &amp; Ledger Infrastructure</span>
-        <span className="font-mono">Go · PostgreSQL · RabbitMQ · OpenAPI v1</span>
+        <div className="flex items-center gap-4 font-mono">
+          <a href="/docs" target="_blank" rel="noreferrer" className="hover:text-[#0F172A] dark:hover:text-white transition-colors">
+            Swagger UI (/docs)
+          </a>
+          <a href="/docs/openapi.yaml" target="_blank" rel="noreferrer" className="hover:text-[#0F172A] dark:hover:text-white transition-colors">
+            OpenAPI YAML
+          </a>
+          <span className="hidden sm:inline">Go · PostgreSQL · RabbitMQ</span>
+        </div>
       </footer>
     </div>
   );
