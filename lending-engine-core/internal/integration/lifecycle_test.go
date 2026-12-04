@@ -345,3 +345,43 @@ func TestLifecycle_Statement(t *testing.T) {
 	l.reconcile("full payment reversed")
 	require.Equal(t, before, l.statementSnapshot(), "reversal restores the statements")
 }
+
+// ledgerSnapshot is everything EOD can change for the account: the account row, its schedules and
+// statements, and every transaction and journal line.
+func (l *lifecycle) ledgerSnapshot() string {
+	var parts []string
+	for _, q := range []string{
+		`SELECT (to_jsonb(x) - 'updated_at' - 'last_update_eod_balance_principal' - 'eod_balance_principal_last_processed_transaction')::text FROM (SELECT * FROM credit_accounts WHERE id = $1) x`, // bookkeeping timestamps left out; EOD moves no balance through the watermark since F-01 (it passes a zero delta)
+		`SELECT row_to_json(x)::text FROM (SELECT id, state, due_interest_amount, due_penalty_amount, days_past_due FROM installment_schedules WHERE account_id = $1 ORDER BY installment_number) x`,
+		`SELECT row_to_json(x)::text FROM (SELECT id, state, due_interest_amount, due_penalty_amount FROM billing_statements WHERE account_id = $1 ORDER BY statement_date) x`,
+		`SELECT transaction_type || ' ' || amount::text FROM credit_transactions WHERE account_id = $1 ORDER BY created_at, id`,
+		`SELECT l.gl_account_code || ' ' || l.entry_type || ' ' || l.amount::text FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE e.account_id = $1 ORDER BY e.created_at, l.id`,
+	} {
+		var rows []string
+		require.NoError(l.t, l.db.Select(&rows, q, l.account), q)
+		parts = append(parts, fmt.Sprint(rows))
+	}
+	return fmt.Sprint(parts)
+}
+
+// ledger-and-eod 5.3: EOD is safe to rerun. A second run for the same date, and a run for an earlier
+// date after a later one (a replayed or out-of-order queue message), change nothing.
+func TestEOD_RerunForTheSameOrAnEarlierDateChangesNothing(t *testing.T) {
+	l := newLifecycle(t, "INSTALLMENT_BASED", "ADVANCE_PAYMENT", 3)
+	start := time.Now()
+	l.disburse()
+
+	day := start.AddDate(0, 1, 10) // first installment 10 days late: interest and penalty accrue
+	l.runEOD(day)
+	after := l.ledgerSnapshot()
+	require.Contains(t, after, "PENALTY_ACCRUAL", "the first run accrues a penalty")
+	require.Contains(t, after, "INTEREST_ACCRUAL", "the first run recognises interest")
+
+	l.runEOD(day)
+	require.Equal(t, after, l.ledgerSnapshot(), "second run for the same date")
+	l.runEOD(day.Add(3 * time.Hour))
+	require.Equal(t, after, l.ledgerSnapshot(), "second run later on the same day")
+	l.runEOD(day.AddDate(0, 0, -2))
+	require.Equal(t, after, l.ledgerSnapshot(), "run for an earlier date after a later one")
+	l.reconcile("after reruns")
+}

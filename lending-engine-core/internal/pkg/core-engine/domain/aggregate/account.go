@@ -563,6 +563,23 @@ func (c *CreditAccount) CheckForClosure(schedules []entity.InstallmentSchedule) 
 	}
 }
 
+// BeginEOD records the business day an end-of-day run processes (LastAccountAppraisalDate) and
+// reports whether the run should go ahead. A day earlier than one already processed is skipped: a
+// delayed or replayed queue message must not wind days past due and lateness back. A rerun on the
+// same day goes ahead; interest, penalty and statements have their own same-day guards.
+func (c *CreditAccount) BeginEOD(now time.Time) bool {
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	if c.LastAccountAppraisalDate != nil {
+		last := *c.LastAccountAppraisalDate
+		lastDay := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, last.Location())
+		if day.Before(lastDay) {
+			return false
+		}
+	}
+	c.LastAccountAppraisalDate = &day
+	return true
+}
+
 // UpdateEodBalance updates the principal balance using the transaction watermark to prevent double counting
 func (c *CreditAccount) UpdateEodBalance(netPrincipalDelta decimal.Money, latestTxnDate time.Time) {
 	c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Add(netPrincipalDelta))

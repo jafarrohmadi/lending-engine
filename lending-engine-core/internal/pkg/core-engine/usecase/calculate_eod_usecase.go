@@ -95,6 +95,9 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 			return fmt.Errorf("account %s not found", accountID)
 		}
 
+		if !account.BeginEOD(now) {
+			return nil // an earlier business day than one already processed: nothing to do
+		}
 		author := "SYSTEM"
 		if userID := contextdecorator.NewContextDecorator().GetUserIDCtx(ctx); userID != "" {
 			author = userID
