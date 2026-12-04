@@ -8,11 +8,45 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
+	"github.com/crediq/core/pkg/tenant"
+	"github.com/crediq/core/pkg/util/decimal"
 )
+
+func (r *journalRepositoryImpl) GLBalances(ctx context.Context, accountID string) (map[string]decimal.Money, error) {
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		Code    string `db:"gl_account_code"`
+		Balance string `db:"balance"`
+	}
+	query := `SELECT l.gl_account_code,
+			SUM(CASE WHEN l.entry_type = 'DEBIT' THEN l.amount ELSE -l.amount END)::text AS balance
+		FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+		WHERE e.account_id = $1 AND ($2::text = '' OR e.company_id = $2)
+		GROUP BY l.gl_account_code`
+	if err := sqlx.SelectContext(ctx, r.ext, &rows, query, accountID, scope); err != nil {
+		return nil, fmt.Errorf("failed to sum journal lines: %w", err)
+	}
+	balances := make(map[string]decimal.Money, len(rows))
+	for _, row := range rows {
+		b, err := decimal.Parse(row.Balance)
+		if err != nil {
+			return nil, fmt.Errorf("journal balance %q for %s: %w", row.Balance, row.Code, err)
+		}
+		balances[row.Code] = b
+	}
+	return balances, nil
+}
 
 type JournalRepository interface {
 	Create(ctx context.Context, entry *entity.JournalEntry) error
 	List(ctx context.Context, companyID string, accountID string) ([]entity.JournalEntry, error)
+	// GLBalances returns, per GL account code, debits minus credits of every journal line posted
+	// for one credit account, scoped to the caller's company. Used to reconcile the ledger with the
+	// account's totals.
+	GLBalances(ctx context.Context, accountID string) (map[string]decimal.Money, error)
 }
 
 type journalRepositoryImpl struct {

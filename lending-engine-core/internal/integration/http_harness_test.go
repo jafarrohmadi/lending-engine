@@ -31,7 +31,8 @@ import (
 // newTestRouter builds the application's real HTTP router (every module, middleware and route, as
 // cmd/http wires them) on the test database. The Fx app is not started, so no server, relay or
 // cleanup goroutine runs; RabbitMQ is absent (the relay treats a nil connection as disabled).
-func newTestRouter(t *testing.T, db *sqlx.DB) *chi.Mux {
+// Pointers in populate (for example *usecase.CalculateEODUsecase) are filled from the same graph.
+func newTestRouter(t *testing.T, db *sqlx.DB, populate ...any) *chi.Mux {
 	t.Helper()
 	t.Setenv("JWT_SIGNING_KEY", "integration-signing-key-32-bytes!")
 	t.Setenv("AUTH_REQUIRED", "true")
@@ -50,7 +51,7 @@ func newTestRouter(t *testing.T, db *sqlx.DB) *chi.Mux {
 		core_engine.Module,
 		module.Module,
 		fx.Provide(routes.NewRouter, routes.NewV1Router),
-		fx.Populate(&mux),
+		fx.Populate(append([]any{&mux}, populate...)...),
 	)
 	require.NoError(t, app.Err())
 	return mux

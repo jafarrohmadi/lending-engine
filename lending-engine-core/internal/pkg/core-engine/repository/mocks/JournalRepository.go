@@ -6,6 +6,7 @@ import (
 	context "context"
 
 	entity "github.com/crediq/core/internal/pkg/core-engine/domain/entity"
+	decimal "github.com/crediq/core/pkg/util/decimal"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -60,6 +61,25 @@ func (_m *JournalRepository) List(ctx context.Context, companyID string, account
 	}
 
 	return r0, r1
+}
+
+// GLBalances provides a mock function with given fields: ctx, accountID (added by hand; mockery is
+// not installed).
+func (_m *JournalRepository) GLBalances(ctx context.Context, accountID string) (map[string]decimal.Money, error) {
+	ret := _m.Called(ctx, accountID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GLBalances")
+	}
+
+	if rf, ok := ret.Get(0).(func(context.Context, string) (map[string]decimal.Money, error)); ok {
+		return rf(ctx, accountID)
+	}
+	var r0 map[string]decimal.Money
+	if ret.Get(0) != nil {
+		r0 = ret.Get(0).(map[string]decimal.Money)
+	}
+	return r0, ret.Error(1)
 }
 
 // NewJournalRepository creates a new instance of JournalRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
