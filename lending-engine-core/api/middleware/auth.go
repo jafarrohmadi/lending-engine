@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ func RevokeTokenInMemory(token string, exp int64) {
 	revokedMu.Lock()
 	defer revokedMu.Unlock()
 	revokedTokens[HashToken(token)] = exp
+	forgetNotRevoked(token)
 }
 
 func RevokeTokenHashInMemory(tokenHash string, exp int64) {
@@ -45,6 +47,81 @@ func IsTokenRevoked(token string) bool {
 		return false
 	}
 	return exp == 0 || time.Now().Unix() <= exp
+}
+
+// RevocationLookup asks the shared store (the database) whether a token was revoked, possibly by
+// another instance. It returns the revocation's expiry as a unix time when it was.
+type RevocationLookup func(ctx context.Context, tokenHash string) (revoked bool, expiresAt int64, err error)
+
+// negativeRevocationTTL is how long "not revoked" is trusted before the store is asked again.
+// It is the longest a logout on one instance can take to be noticed by another.
+const negativeRevocationTTL = 30 * time.Second
+
+var (
+	lookupMu         sync.RWMutex
+	revocationLookup RevocationLookup
+
+	notRevokedMu    sync.Mutex
+	notRevokedUntil = map[string]time.Time{}
+)
+
+// SetRevocationLookup installs the shared revocation check used by RequireAuth.
+func SetRevocationLookup(fn RevocationLookup) {
+	lookupMu.Lock()
+	defer lookupMu.Unlock()
+	revocationLookup = fn
+}
+
+// tokenRevoked reports whether the token was revoked, on this instance or any other.
+// An error means the shared store could not be reached.
+func tokenRevoked(ctx context.Context, token string) (bool, error) {
+	if IsTokenRevoked(token) {
+		return true, nil
+	}
+
+	lookupMu.RLock()
+	lookup := revocationLookup
+	lookupMu.RUnlock()
+	if lookup == nil {
+		return false, nil
+	}
+
+	hash := HashToken(token)
+	now := time.Now()
+	notRevokedMu.Lock()
+	until, cached := notRevokedUntil[hash]
+	notRevokedMu.Unlock()
+	if cached && now.Before(until) {
+		return false, nil
+	}
+
+	revoked, exp, err := lookup(ctx, hash)
+	if err != nil {
+		return false, err
+	}
+	if revoked {
+		RevokeTokenHashInMemory(hash, exp)
+		return true, nil
+	}
+
+	notRevokedMu.Lock()
+	if len(notRevokedUntil) > 10000 {
+		for h, u := range notRevokedUntil {
+			if now.After(u) {
+				delete(notRevokedUntil, h)
+			}
+		}
+	}
+	notRevokedUntil[hash] = now.Add(negativeRevocationTTL)
+	notRevokedMu.Unlock()
+	return false, nil
+}
+
+// forgetNotRevoked drops the cached "not revoked" answer. Used when this instance revokes a token.
+func forgetNotRevoked(token string) {
+	notRevokedMu.Lock()
+	delete(notRevokedUntil, HashToken(token))
+	notRevokedMu.Unlock()
 }
 
 type authCtxKey string
@@ -150,8 +227,7 @@ func writeAuthError(w http.ResponseWriter, status int, code, msg string) {
 // RequireAuth validates Bearer JWT, enforces cross-tenant isolation, and checks RBAC.
 func RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authRequired := strings.EqualFold(os.Getenv("AUTH_REQUIRED"), "true") ||
-			strings.EqualFold(os.Getenv("APP_ENV"), "production")
+		authRequired := authIsRequired()
 		authHeader := r.Header.Get("Authorization")
 
 		if authHeader == "" {
@@ -169,7 +245,13 @@ func RequireAuth(next http.Handler) http.Handler {
 		}
 
 		rawToken := strings.TrimPrefix(authHeader, "Bearer ")
-		if IsTokenRevoked(rawToken) {
+		revoked, err := tokenRevoked(r.Context(), rawToken)
+		if err != nil {
+			// Cannot tell whether the token was revoked. Do not guess in favour of access.
+			writeAuthError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Cannot verify the token right now. Retry shortly.")
+			return
+		}
+		if revoked {
 			writeAuthError(w, http.StatusUnauthorized, "TOKEN_REVOKED", "Token has been revoked — please sign in again")
 			return
 		}
@@ -200,32 +282,77 @@ func RequireAuth(next http.Handler) http.Handler {
 	})
 }
 
-func isAuthorized(role, method, path string) bool {
+// authIsRequired is true unless authentication was switched off on purpose. Leaving AUTH_REQUIRED
+// unset means "required"; only AUTH_REQUIRED=false turns it off, and never in production.
+func authIsRequired() bool {
+	if strings.EqualFold(os.Getenv("APP_ENV"), "production") {
+		return true
+	}
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("AUTH_REQUIRED")), "false")
+}
+
+// pathSegments splits a request path into cleaned segments, so "/api/v1//credit-accounts/x/"
+// and "/api/v1/credit-accounts/x" are read the same way.
+func pathSegments(requestPath string) []string {
+	cleaned := path.Clean("/" + requestPath)
+	return strings.Split(strings.Trim(cleaned, "/"), "/")
+}
+
+// hasSegment reports whether any whole path segment equals one of names. Matching whole
+// segments (not substrings) means an id such as "freeze-me" cannot pass for the "freeze" action.
+func hasSegment(segments []string, names ...string) bool {
+	for _, seg := range segments {
+		for _, name := range names {
+			if seg == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isSelfServiceAuthAction is true for .../auth/logout and .../auth/refresh.
+func isSelfServiceAuthAction(segments []string) bool {
+	n := len(segments)
+	return n >= 2 && segments[n-2] == "auth" && (segments[n-1] == "logout" || segments[n-1] == "refresh")
+}
+
+func isAuthorized(role, method, requestPath string) bool {
 	if role == "ADMIN" {
 		return true
 	}
 	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
 		return true
 	}
+	segments := pathSegments(requestPath)
+
+	// Signing out and refreshing your own token are open to every signed-in role. Without this
+	// RISK and AUDITOR users could not log out, so their tokens could never be revoked.
+	if isSelfServiceAuthAction(segments) {
+		return true
+	}
+
 	if role == "AUDITOR" {
 		return false
 	}
+
 	if role == "RISK" {
-		return strings.Contains(path, "/freeze") ||
-			strings.Contains(path, "/unfreeze") ||
-			strings.Contains(path, "/write-off") ||
-			strings.Contains(path, "/restructure") ||
-			strings.Contains(path, "/collections")
+		return hasSegment(segments, "freeze", "unfreeze", "write-off", "restructure", "collections")
 	}
+
 	if role == "OPS" {
-		if strings.Contains(path, "/write-off") ||
-			strings.Contains(path, "/companies") ||
-			strings.Contains(path, "/webhooks") ||
-			strings.Contains(path, "/funding") ||
-			strings.Contains(path, "/auth/register") {
+		// "auth/register" is two segments in a row.
+		registersUsers := false
+		for i := 0; i+1 < len(segments); i++ {
+			if segments[i] == "auth" && segments[i+1] == "register" {
+				registersUsers = true
+			}
+		}
+		if registersUsers || hasSegment(segments, "write-off", "companies", "webhooks", "funding") {
 			return false
 		}
 		return true
 	}
+
 	return false
 }

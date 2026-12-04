@@ -23,6 +23,7 @@ import (
 var Module = fx.Options(
 	fx.Provide(NewAuthHandler),
 	fx.Invoke(registerAuthRoutes),
+	fx.Invoke(startRevokedTokenCleanup),
 )
 
 type UserRow struct {
@@ -49,9 +50,14 @@ func NewAuthHandler(db *sqlx.DB, log logger.ILogger) *AuthHandler {
 		attempts: make(map[string][]time.Time),
 	}
 	if !strings.EqualFold(os.Getenv("APP_ENV"), "production") || strings.EqualFold(os.Getenv("SEED_DEMO_USERS"), "true") {
+		if strings.EqualFold(os.Getenv("APP_ENV"), "production") && usesWellKnownDemoPassword() {
+			log.Error(context.Background(), "SECURITY: SEED_DEMO_USERS=true with the well-known default demo password in production. Anyone who has read the repository can sign in as ADMIN. Set DEMO_USER_PASS to a secret value, or set SEED_DEMO_USERS=false.")
+		}
 		h.seedDefaultUsers()
 	}
 	h.loadRevokedTokens()
+	// Revocations made on any instance are visible to this one through the database.
+	middleware.SetRevocationLookup(h.lookupRevoked)
 	return h
 }
 
@@ -73,16 +79,95 @@ func (h *AuthHandler) loadRevokedTokens() {
 	}
 }
 
-func (h *AuthHandler) allowLoginAttempt(r *http.Request) bool {
-	ip := r.Header.Get("X-Real-IP")
-	if ip == "" {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err == nil {
-			ip = host
-		} else {
-			ip = r.RemoteAddr
+const (
+	wellKnownDemoPassword = "lending123"
+	minPasswordLength     = 8
+)
+
+func usesWellKnownDemoPassword() bool {
+	p := os.Getenv("DEMO_USER_PASS")
+	return p == "" || p == wellKnownDemoPassword
+}
+
+// lookupRevoked asks the database whether a token hash was revoked (by any instance).
+func (h *AuthHandler) lookupRevoked(ctx context.Context, tokenHash string) (bool, int64, error) {
+	var expiresAt time.Time
+	err := h.db.GetContext(ctx, &expiresAt,
+		`SELECT expires_at FROM revoked_tokens WHERE token_hash = $1 AND expires_at > CURRENT_TIMESTAMP`, tokenHash)
+	if err == sql.ErrNoRows {
+		return false, 0, nil
+	}
+	if err != nil {
+		return false, 0, err
+	}
+	return true, expiresAt.Unix(), nil
+}
+
+// startRevokedTokenCleanup removes revocations whose tokens have expired anyway.
+func startRevokedTokenCleanup(lifecycle fx.Lifecycle, h *AuthHandler) {
+	stop := make(chan struct{})
+	lifecycle.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			go func() {
+				ticker := time.NewTicker(time.Hour)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-stop:
+						return
+					case <-ticker.C:
+						_, _ = h.db.ExecContext(context.Background(), `DELETE FROM revoked_tokens WHERE expires_at < CURRENT_TIMESTAMP`)
+					}
+				}
+			}()
+			return nil
+		},
+		OnStop: func(context.Context) error {
+			close(stop)
+			return nil
+		},
+	})
+}
+
+// clientIP is the address used to rate limit logins. X-Real-IP is only believed when the request
+// came from a trusted proxy (a loopback or private-network peer, or one listed in
+// TRUSTED_PROXY_CIDRS). From anyone else the header is ignored, so a client cannot choose its
+// own bucket by sending it.
+func clientIP(r *http.Request) string {
+	remote, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		remote = r.RemoteAddr
+	}
+	if isTrustedProxy(remote) {
+		if forwarded := strings.TrimSpace(r.Header.Get("X-Real-IP")); forwarded != "" {
+			return forwarded
 		}
 	}
+	return remote
+}
+
+func isTrustedProxy(host string) bool {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() {
+		return true
+	}
+	for _, cidr := range strings.Split(os.Getenv("TRUSTED_PROXY_CIDRS"), ",") {
+		cidr = strings.TrimSpace(cidr)
+		if cidr == "" {
+			continue
+		}
+		if _, network, err := net.ParseCIDR(cidr); err == nil && network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *AuthHandler) allowLoginAttempt(r *http.Request) bool {
+	ip := clientIP(r)
 	now := time.Now()
 	cutoff := now.Add(-1 * time.Minute)
 
@@ -215,6 +300,10 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "email and password are required"})
 		return
 	}
+	if len(req.Password) < minPasswordLength {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "password must be at least 8 characters"})
+		return
+	}
 	if req.CompanyID == "" {
 		req.CompanyID = "00000000-0000-0000-0000-000000000001"
 	}
@@ -287,13 +376,19 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 		exp = claims.Exp
 	}
 	if rawToken != "" {
-		middleware.RevokeTokenInMemory(rawToken, exp)
-		_, _ = h.db.ExecContext(
+		// Store the revocation first: if it only existed in this process's memory, other
+		// instances (and this one after a restart) would keep accepting the token.
+		_, err := h.db.ExecContext(
 			r.Context(),
 			`INSERT INTO revoked_tokens (token_hash, expires_at) VALUES ($1, $2) ON CONFLICT (token_hash) DO NOTHING`,
 			middleware.HashToken(rawToken),
 			time.Unix(exp, 0),
 		)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "could not record the logout, please try again"})
+			return
+		}
+		middleware.RevokeTokenInMemory(rawToken, exp)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
 }
