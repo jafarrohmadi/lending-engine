@@ -1,0 +1,106 @@
+# file|function|reason
+# Seeded 2026-12-04 with every float use in the money packages. Each conversion removes its lines.
+domain/aggregate/account.go|CreditAccount.AccrueInterestStatement|pending decimal migration
+domain/aggregate/account.go|CreditAccount.AccruePenalty|pending decimal migration
+domain/aggregate/account.go|CreditAccount.AccruePenaltyStatement|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ApplyOverpayment|pending decimal migration
+domain/aggregate/account.go|CreditAccount.AuthorizeDrawdown|pending decimal migration
+domain/aggregate/account.go|CreditAccount.CheckForWriteOff|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ExecuteEarlySettlement|pending decimal migration
+domain/aggregate/account.go|CreditAccount.GenerateBillingStatement|pending decimal migration
+domain/aggregate/account.go|CreditAccount.GenerateEarlySettlementQuote|pending decimal migration
+domain/aggregate/account.go|CreditAccount.GenerateSchedules|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ProcessInstallmentPayment|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ProcessOverpayment|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ProcessStatementPayment|pending decimal migration
+domain/aggregate/account.go|CreditAccount.RecognizeEarnedInterest|pending decimal migration
+domain/aggregate/account.go|CreditAccount.RecordAllocation|pending decimal migration
+domain/aggregate/account.go|CreditAccount.Restructure|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ReverseInstallmentPayment|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ReverseStatementPayment|pending decimal migration
+domain/aggregate/account.go|CreditAccount.SettleDrawdown|pending decimal migration
+domain/aggregate/account.go|CreditAccount.UnwindAllocation|pending decimal migration
+domain/aggregate/account.go|CreditAccount.UpdateDueAmounts|pending decimal migration
+domain/aggregate/account.go|CreditAccount.UpdateDueAmountsStatement|pending decimal migration
+domain/aggregate/account.go|CreditAccount.UpdateEodBalance|pending decimal migration
+domain/aggregate/account.go|CreditAccount.ValidateManualTransaction|pending decimal migration
+domain/aggregate/account.go|CreditAccount.WriteOff|pending decimal migration
+domain/aggregate/account.go|CreditAccount.earlySettlementTerms|pending decimal migration
+domain/aggregate/account.go|CreditAccount.recalculateAccountState|pending decimal migration
+domain/aggregate/account.go|CreditAccount.reducePrincipalBalance|pending decimal migration
+domain/aggregate/account.go|CreditAccount.writeOffOutstanding|pending decimal migration
+domain/aggregate/account.go|earnedInterest|pending decimal migration
+domain/aggregate/account.go|parseMoney|pending decimal migration
+domain/aggregate/account.go|roundMoney|pending decimal migration
+domain/aggregate/account.go|settlementTerms.total|pending decimal migration
+domain/aggregate/account.go|type settlementTerms|pending decimal migration
+domain/aggregate/account.go|validateRestructureTerms|pending decimal migration
+domain/aggregate/funding_source.go|FundingSource.DecrementUtilization|pending decimal migration
+domain/aggregate/funding_source.go|FundingSource.HasAvailableCapacity|pending decimal migration
+domain/aggregate/funding_source.go|FundingSource.IncrementUtilization|pending decimal migration
+domain/entity/billing_statement.go|BillingStatement.UnwindAllocation|pending decimal migration
+domain/entity/funding_allocation.go|FundingAllocation.DecrementAllocatedAmount|pending decimal migration
+domain/entity/funding_allocation.go|FundingAllocation.IncrementAllocatedAmount|pending decimal migration
+domain/entity/installment_schedule.go|InstallmentSchedule.AccruePenalty|pending decimal migration
+domain/entity/installment_schedule.go|InstallmentSchedule.AccruePenaltyCapped|pending decimal migration
+domain/entity/installment_schedule.go|InstallmentSchedule.IsFullyPaid|pending decimal migration
+domain/entity/installment_schedule.go|InstallmentSchedule.RecordAllocation|pending decimal migration
+domain/entity/installment_schedule.go|InstallmentSchedule.UnwindAllocation|pending decimal migration
+domain/event/drawdown_authorized.go|NewDrawdownAuthorized|pending decimal migration
+domain/event/drawdown_authorized.go|type DrawdownAuthorized|pending decimal migration
+domain/event/drawdown_settled.go|NewDrawdownSettled|pending decimal migration
+domain/event/drawdown_settled.go|type DrawdownSettled|pending decimal migration
+domain/service/cap_policy.go|CapPolicyConfig.ApplyCap|pending decimal migration
+domain/service/cap_policy.go|CapPolicyConfig.CapHeadroom|pending decimal migration
+domain/service/cap_policy.go|parseDecimalCap|pending decimal migration
+domain/service/cap_policy.go|type CapPolicyConfig|pending decimal migration
+domain/service/funding_allocator.go|DistributeAmount|pending decimal migration
+domain/service/funding_allocator.go|RoundDecimal|pending decimal migration
+domain/service/interest_calculator.go|ComputeDailyInterest|pending decimal migration
+domain/service/interest_calculator.go|ComputePenaltyForPrincipal|pending decimal migration
+domain/service/interest_calculator.go|EarnedScheduleInterest|pending decimal migration
+domain/service/interest_calculator.go|type DailyInterestResult|pending decimal migration
+domain/service/payment_allocator.go|AllocateComponents|pending decimal migration
+domain/service/payment_allocator.go|ComponentAllocation.Total|pending decimal migration
+domain/service/payment_allocator.go|type ComponentAllocation|pending decimal migration
+domain/service/payment_allocator.go|type DueAmounts|pending decimal migration
+domain/service/schedule_generator.go|GenerateSchedules|pending decimal migration
+domain/service/schedule_generator.go|ResolveDaysInYear|pending decimal migration
+domain/service/schedule_generator.go|SolveMaxPrincipal|pending decimal migration
+domain/service/schedule_generator.go|SolveMaxRateIncrease|pending decimal migration
+domain/service/schedule_generator.go|SolveMaxTenor|pending decimal migration
+domain/service/schedule_generator.go|buildScheduleSlice|pending decimal migration
+domain/service/schedule_generator.go|decliningBalanceAmortization|pending decimal migration
+domain/service/schedule_generator.go|decliningBalanceTieredAmortization|pending decimal migration
+domain/service/schedule_generator.go|flatAmortization|pending decimal migration
+domain/service/schedule_generator.go|periodRate|pending decimal migration
+domain/service/schedule_generator.go|type ScheduleParams|pending decimal migration
+usecase/compare_tenors_usecase.go|CompareTenors|pending decimal migration
+usecase/compare_tenors_usecase.go|type CompareTenorsRequest|pending decimal migration
+usecase/compare_tenors_usecase.go|type TenorComparisonItem|pending decimal migration
+usecase/disburse_loan_usecase.go|disburseLoanUsecaseImpl.Execute|pending decimal migration
+usecase/drawdown_usecase.go|drawdownUsecaseImpl.Authorize|pending decimal migration
+usecase/drawdown_usecase.go|drawdownUsecaseImpl.Settle|pending decimal migration
+usecase/drawdown_usecase.go|type DrawdownUsecase|pending decimal migration
+usecase/early_settlement_usecase.go|earlySettlementUsecaseImpl.Execute|pending decimal migration
+usecase/early_settlement_usecase.go|earlySettlementUsecaseImpl.GetQuote|pending decimal migration
+usecase/funding_service.go|WireDisbursementFunding|pending decimal migration
+usecase/funding_service.go|WireRepaymentFunding|pending decimal migration
+usecase/funding_service.go|WireReversalFunding|pending decimal migration
+usecase/interest_ledger.go|RecognizedInterest|pending decimal migration
+usecase/public_calculation_usecase.go|publicCalculationUsecaseImpl.Execute|pending decimal migration
+usecase/public_calculation_usecase.go|validateRateSchedule|pending decimal migration
+usecase/record_payment_usecase.go|recordPaymentUsecaseImpl.Execute|pending decimal migration
+usecase/reverse_payment_usecase.go|reversePaymentUsecaseImpl.Execute|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|SimulateExtraPayment|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|annualToPeriodRate|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|simComputePMT|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|simReduceInstallment|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|simReduceTenor|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|simRound|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|type ExtraPaymentEvent|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|type ExtraPaymentItem|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|type LoanSummary|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|type SimScheduleRow|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|type SimulateExtraPaymentRequest|pending decimal migration
+usecase/simulate_extra_payment_usecase.go|type SimulatedLoanSummary|pending decimal migration
