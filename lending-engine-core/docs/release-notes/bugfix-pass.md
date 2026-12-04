@@ -29,5 +29,12 @@ Each item names the finding id used in `.kiro/specs/security-fixes/findings.md` 
 - **F-39** Webhook retries: the 2^n-minute backoff overflowed after about 27 failures and then retried on every run. Now 1 minute doubling to 1 hour, at most 10 attempts, and rows left PROCESSING by a crashed sender are picked up after 15 minutes. Requests carry `X-Webhook-Event-Id`. The webhook guide's retry, body and signature sections now match what is sent (`X-Webhook-Signature`, hex HMAC of the body).
 - **F-40** Migration 000010: the database refuses, at commit, a journal entry without lines or with debits different from credits, and lines that are not DEBIT/CREDIT or are negative.
 - **F-41** The 000001 down migration now drops the journal tables, so a full rollback works.
-## Not changed (needs a decision, see findings)
-F-16, F-17, F-22 (interest semantics, write-off amount) and the float arithmetic (F-27) are open.
+## Owner decisions applied
+- **F-17** The borrower pays the interest on the schedule. EOD no longer adds daily interest on top for DECLINING_BALANCE loans (they were charged about twice). EOD books the scheduled interest as it is earned (`INTEREST_ACCRUAL`), which also makes FLAT loans recognise interest income for the first time. Accounts accrued under the old rule are not re-billed.
+- **F-16** Early-settlement quotes charge interest earned up to today; the rest of the scheduled interest is waived. A quote is valid for the day it is made.
+- **F-22** Write-off clears principal, recognised unpaid interest, penalty and fee. New transaction types `WRITE_OFF_INTEREST`, `WRITE_OFF_PENALTY`, `WRITE_OFF_FEE`; schedules and statements become `WRITTEN_OFF`; `ACCOUNT_WRITTEN_OFF` gains `fee_written_off`.
+- **F-12** Production refuses to start with `SEED_DEMO_USERS=true` and the default demo password. `init-prod-env.py` generates one; the demo apps need it.
+- **F-23** Migration 000011: `credit_transactions.created_by` holds the signed-in user (NULL for EOD).
+- Penalty and fee income stay cash basis (documented in `gl-mapping.md`). STATEMENT_ISSUED guides now show the 4 fields the engine sends.
+## Not changed
+The float arithmetic (F-27, spec `decimal-migration`; rounding rule decided) and the licence text are open.
