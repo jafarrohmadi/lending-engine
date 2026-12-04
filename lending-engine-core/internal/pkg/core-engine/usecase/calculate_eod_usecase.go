@@ -155,6 +155,7 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 			}
 
 			account.LateDetectionStatement(statements, now)
+			account.CheckForDefault(now)
 			interestTxns := account.AccrueInterestStatement(statements, now, author, "EOD Interest Accrual")
 			penaltyTxns := account.AccruePenaltyStatement(statements, now, author, "EOD Penalty Accrual")
 			account.UpdateDueAmountsStatement(statements)
@@ -185,6 +186,7 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 			}
 
 			account.LateDetection(schedules, now)
+			account.CheckForDefault(now)
 			// The borrower owes the scheduled interest; EOD only books the part earned so far.
 			interestTxns := account.RecognizeEarnedInterest(schedules, recognized, now, "EOD Interest Recognition")
 			penaltyTxns := account.AccruePenalty(schedules, now, author, "EOD Penalty Accrual")
@@ -209,8 +211,6 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 			}
 			recognized = recognized.Add(RecognizedInterest(allTxns))
 		}
-
-		account.CheckForDefault(now)
 
 		if writeOffTxns, ok := account.CheckForWriteOff(schedules, statements, recognized, now); ok {
 			if err := saveWriteOff(ctx, uow, account, writeOffTxns, schedules, statements); err != nil {

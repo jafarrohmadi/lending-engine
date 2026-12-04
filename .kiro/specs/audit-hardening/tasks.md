@@ -27,3 +27,10 @@ Prerequisite: `ledger-and-eod` (F-53) complete.
 - [x] 18. F-71: Fix DOM XSS, enum values, `/disburse` error handling, and `?company_id=` in `apps/bnpl-checkout/index.html` and `apps/vcc-corporate/index.html`
 - [x] 19. F-72: Remove hardcoded `lending123` in `LoginPage.tsx` & `PlatformViews.tsx`, mobile RBAC nav, `handleLogout` state reset, `LoanDetailPage` OJK ratio, `format.ts` `addMonths`, `utils/money.ts` scientific notation bounds
 - [x] 20. Verification: `go vet ./...`, `go test ./...`, `npx tsc --noEmit`, `npm run build`
+
+## Batch 4 — Follow-up Core Logic Fixes (F-73 to F-77)
+- [x] 21. F-73: Attach `SEPARATE_BILLING` restructure fee to `newSchedules[0].DueFeeAmt` and reconcile `UpdateDueAmounts`
+- [x] 22. F-74: Deduct in-cycle `totalPayments` from `Due*Amt` in `GenerateBillingStatement` (waterfall order)
+- [x] 23. F-75: Call `CheckForDefault` right after `LateDetection` / `LateDetectionStatement` before EOD accruals
+- [x] 24. F-76: Fix `SimulateExtraPayment` `FLAT` `REDUCE_INSTALLMENT` re-amortization & `simComputePMT` rate consistency
+- [x] 25. F-77: Restore `OVERDUE` state and `DaysPastDue` in `BillingStatement.UnwindAllocation` when `DueDate` has passed

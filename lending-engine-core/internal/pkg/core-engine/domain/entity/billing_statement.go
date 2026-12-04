@@ -61,13 +61,25 @@ func (stmt *BillingStatement) UnwindAllocation(principal, interest, fee, penalty
 	shift(&stmt.TotalPayments, decimal.Sum(principal, interest, fee, penalty).Neg())
 
 	// Recalculate state
-	if dueTotal(stmt.DuePrincipalAmt, stmt.DueInterestAmt, stmt.DueFeeAmt, stmt.DuePenaltyAmt).IsPositive() {
-		stmt.State = valueobject.StatementStateIssued
+	now := time.Now()
+	if dueTotal(stmt.DuePrincipalAmt, stmt.DueInterestAmt, stmt.DueFeeAmt, stmt.DuePenaltyAmt).GreaterThan(paidTolerance) {
+		nowUTC := now.UTC()
+		dueUTC := stmt.DueDate.UTC()
+		currentDay := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC)
+		dueDay := time.Date(dueUTC.Year(), dueUTC.Month(), dueUTC.Day(), 0, 0, 0, 0, time.UTC)
+		if currentDay.After(dueDay) {
+			stmt.State = valueobject.StatementStateOverdue
+			stmt.DaysPastDue = int(currentDay.Sub(dueDay).Hours() / 24)
+		} else {
+			stmt.State = valueobject.StatementStateIssued
+			stmt.DaysPastDue = 0
+		}
 	} else {
 		stmt.State = valueobject.StatementStatePaid
+		stmt.DaysPastDue = 0
 	}
 
-	stmt.UpdatedAt = time.Now()
+	stmt.UpdatedAt = now
 }
 
 // CalculateDue checks if the statement is past due and updates the state and DaysPastDue

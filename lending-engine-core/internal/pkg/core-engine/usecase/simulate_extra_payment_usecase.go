@@ -268,6 +268,7 @@ func simReduceInstallment(
 	extraByMonth map[int]float64,
 ) (rows []SimScheduleRow, events []ExtraPaymentEvent, totalPrincipal, totalInterest, totalCashOut float64) {
 	outstanding := principal
+	flatBasePrincipal := principal
 	remainingTenor := tenor
 	currentPMT := simComputePMT(outstanding, pr, remainingTenor, interestType)
 
@@ -276,7 +277,7 @@ func simReduceInstallment(
 
 		interestPayment := outstanding * pr
 		if interestType == string(valueobject.InterestTypeFlat) {
-			interestPayment = principal * pr
+			interestPayment = flatBasePrincipal * pr
 		}
 		principalPayment := currentPMT - interestPayment
 		if principalPayment < 0 {
@@ -313,6 +314,7 @@ func simReduceInstallment(
 
 			// Re-amortize: new PMT based on remaining balance and remaining tenor
 			if outstanding > 0.0001 && remainingTenor > 0 {
+				flatBasePrincipal = outstanding
 				currentPMT = simComputePMT(outstanding, pr, remainingTenor, interestType)
 			}
 		}
@@ -340,9 +342,7 @@ func annualToPeriodRate(annualRate float64) float64 {
 // simComputePMT computes the monthly payment for a given outstanding balance and remaining tenor.
 func simComputePMT(outstanding, pr float64, tenor int, interestType string) float64 {
 	if interestType == string(valueobject.InterestTypeFlat) {
-		daysInYear := 365.0
-		totalInterest := outstanding * (pr * 12.0) * (float64(tenor) * 30.0 / daysInYear)
-		return (outstanding + totalInterest) / float64(tenor)
+		return (outstanding / float64(tenor)) + (outstanding * pr)
 	}
 	if pr > 0 {
 		return (outstanding * pr) / (1 - math.Pow(1+pr, -float64(tenor)))

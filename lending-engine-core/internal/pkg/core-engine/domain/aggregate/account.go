@@ -812,6 +812,22 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 
 	totalDue := decimal.NonNegative(decimal.Sum(totalPrincipal, totalInterest, totalFees, totalPenalties).Sub(totalPayments))
 
+	// Deduct in-cycle payments from Due*Amt in waterfall order (penalty -> fee -> interest -> principal)
+	// so cycle payments are not double-billed when the statement is issued.
+	remPay := totalPayments
+	deduct := func(due decimal.Money) decimal.Money {
+		if !remPay.IsPositive() || !due.IsPositive() {
+			return due
+		}
+		applied := decimal.Min(due, remPay)
+		remPay = remPay.Sub(applied)
+		return due.Sub(applied)
+	}
+	duePenalties := deduct(totalPenalties)
+	dueFees := deduct(totalFees)
+	dueInterest := deduct(totalInterest)
+	duePrincipal := deduct(totalPrincipal)
+
 	statement := &entity.BillingStatement{
 		ID:                ulid.Make().String(),
 		CompanyID:         c.CompanyID,
@@ -827,10 +843,10 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 		TotalPenalties:    penaltiesStr,
 		ClosingBalance:    decimal.Format(totalDue),
 		MinimumPaymentDue: decimal.Format(decimal.Round4(totalDue.Mul(c.minimumPaymentShare()))),
-		DuePrincipalAmt:   principalStr,
-		DueInterestAmt:    interestStr,
-		DueFeeAmt:         feesStr,
-		DuePenaltyAmt:     penaltiesStr,
+		DuePrincipalAmt:   decimal.Format(duePrincipal),
+		DueInterestAmt:    decimal.Format(dueInterest),
+		DueFeeAmt:         decimal.Format(dueFees),
+		DuePenaltyAmt:     decimal.Format(duePenalties),
 		PaidPrincipalAmt:  decimalZero,
 		PaidInterestAmt:   decimalZero,
 		PaidFeeAmt:        decimalZero,
@@ -1579,12 +1595,13 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 	}
 
 	// Handle restructure fee if provided
+	separateBillingFee := decimal.Zero()
 	if feeVal := decimal.Round4(decimal.ParseOrZero(restructureFee)); feeVal.IsPositive() {
 		if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingCapitalize) {
 			principalVal = principalVal.Add(feeVal)
 			c.EodBalancePrincipal = decimal.Format(principalVal)
 		} else if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingSeparateBilling) {
-			c.DueFee = decimal.Format(decimal.ParseOrZero(c.DueFee).Add(feeVal))
+			separateBillingFee = feeVal
 		}
 	}
 
@@ -1657,10 +1674,22 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 
 	c.capNewScheduleInterest(newSchedules)
 
+	// Attach SEPARATE_BILLING restructure fee to the first new schedule so it is payable
+	// via ProcessInstallmentPayment and preserved across EOD UpdateDueAmounts.
+	if separateBillingFee.IsPositive() && len(newSchedules) > 0 {
+		newSchedules[0].DueFeeAmt = decimal.Format(decimal.ParseOrZero(newSchedules[0].DueFeeAmt).Add(separateBillingFee))
+	}
+
 	// Offset installment numbers to avoid conflicts with the old (now RESTRUCTURED) schedules.
 	for i := range newSchedules {
 		newSchedules[i].InstallmentNumber = maxInstallmentNum + newSchedules[i].InstallmentNumber
 	}
+
+	// Reconcile account Due* totals with the active (old paid + new) schedules.
+	combined := make([]entity.InstallmentSchedule, 0, len(schedules)+len(newSchedules))
+	combined = append(combined, schedules...)
+	combined = append(combined, newSchedules...)
+	c.UpdateDueAmounts(combined)
 
 	c.RaiseEvent(event.NewAccountRestructured(
 		c.ID,
