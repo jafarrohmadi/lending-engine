@@ -10,11 +10,11 @@
   "write_off": [
     {
       "type": "WRITE_OFF",
-      "amount": "1133671.2329"
+      "amount": "1133671.2328"
     },
     {
       "type": "WRITE_OFF_INTEREST",
-      "amount": "51329.2671"
+      "amount": "51329.2672"
     },
     {
       "type": "WRITE_OFF_PENALTY",

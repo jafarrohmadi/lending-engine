@@ -99,7 +99,7 @@ func TestDistributeAmount(t *testing.T) {
 			name:        "Rounding adjustment",
 			totalAmount: 100,
 			limits:      []float64{3000, 3000, 3000},
-			expected:    []float64{33.3334, 33.3333, 33.3333}, // First gets remainder adjustment since all limits are equal
+			expected:    []float64{33.3333, 33.3333, 33.3334}, // the last share takes the rounding remainder; the parts sum exactly
 		},
 		{
 			name:        "Rounding adjustment with largest limit getting remainder",
@@ -111,10 +111,14 @@ func TestDistributeAmount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := service.DistributeAmount(tt.totalAmount, tt.limits)
+			limits := make([]decimal.Money, len(tt.limits))
+			for i, l := range tt.limits {
+				limits[i] = decimal.FromFloat(l)
+			}
+			res := service.DistributeAmount(decimal.FromFloat(tt.totalAmount), limits)
 			for i, v := range res {
-				if v != tt.expected[i] {
-					t.Errorf("Expected share %d to be %f, got %f", i, tt.expected[i], v)
+				if !v.Equal(decimal.FromFloat(tt.expected[i])) {
+					t.Errorf("Expected share %d to be %f, got %s", i, tt.expected[i], v)
 				}
 			}
 		})
@@ -134,7 +138,7 @@ func TestWireDisbursementFunding_NoFundingSources(t *testing.T) {
 		CurrencyCode: "IDR",
 	}
 
-	err := WireDisbursementFunding(context.Background(), fUow, account, 1000)
+	err := WireDisbursementFunding(context.Background(), fUow, account, decimal.FromInt(1000))
 	if !errors.Is(err, aggregate.ErrNoFundingSourceRegistered) {
 		t.Errorf("Expected ErrNoFundingSourceRegistered, got: %v", err)
 	}
@@ -184,7 +188,7 @@ func TestWireDisbursementFunding_Success(t *testing.T) {
 		CurrencyCode: "IDR",
 	}
 
-	err := WireDisbursementFunding(context.Background(), fUow, account, 1000)
+	err := WireDisbursementFunding(context.Background(), fUow, account, decimal.FromInt(1000))
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -266,7 +270,7 @@ func TestWireRepaymentFunding(t *testing.T) {
 	fUow := &FakeUnitOfWork{fundingRepo: fakeRepo}
 	account := &aggregate.CreditAccount{ID: "acc-1"}
 
-	err := WireRepaymentFunding(context.Background(), fUow, account, 500)
+	err := WireRepaymentFunding(context.Background(), fUow, account, decimal.FromInt(500))
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -340,7 +344,7 @@ func TestWireReversalFunding(t *testing.T) {
 	fUow := &FakeUnitOfWork{fundingRepo: fakeRepo}
 	account := &aggregate.CreditAccount{ID: "acc-1"}
 
-	err := WireReversalFunding(context.Background(), fUow, account, 500)
+	err := WireReversalFunding(context.Background(), fUow, account, decimal.FromInt(500))
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}

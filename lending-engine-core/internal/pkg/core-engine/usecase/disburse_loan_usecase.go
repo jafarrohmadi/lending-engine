@@ -65,7 +65,7 @@ func (u *disburseLoanUsecaseImpl) Execute(ctx context.Context, accountID string,
 			if err := PostJournalEntryIfNeeded(ctx, uow, account, transaction); err != nil {
 				return fmt.Errorf("failed to post journal entry: %w", err)
 			}
-			disburseAmt := decimal.ParseDecimal(transaction.Amount)
+			disburseAmt := decimal.ParseOrZero(transaction.Amount)
 			if err := WireDisbursementFunding(ctx, uow, account, disburseAmt); err != nil {
 				return fmt.Errorf("failed to wire disbursement funding: %w", err)
 			}

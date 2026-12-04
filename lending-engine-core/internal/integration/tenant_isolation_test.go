@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/crediq/core/pkg/util/decimal"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func TestTenantIsolation_RepositoriesNeverCrossCompanies(t *testing.T) {
 	txn.PaymentID = &pay.ID
 	require.NoError(t, txns.Create(bg, txn))
 	scheds := service.GenerateSchedules(service.ScheduleParams{
-		CompanyID: "co-b", AccountID: accB.ID, Principal: 300, InterestRate: 0.12, InterestType: "FLAT",
+		CompanyID: "co-b", AccountID: accB.ID, Principal: decimal.FromInt(300), InterestRate: decimal.MustParse("0.12"), InterestType: "FLAT",
 		Installments: 2, PeriodUnit: "MONTHS", DaysInYear: "365", StartDate: time.Now(),
 	})
 	require.Len(t, scheds, 2)

@@ -1,10 +1,10 @@
 package entity
 
 import (
-	"strconv"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
+	"github.com/crediq/core/pkg/util/decimal"
 	// InstallmentSchedule represents the installment_schedules table.
 )
 
@@ -42,30 +42,20 @@ func (InstallmentSchedule) TableName() string {
 }
 
 // RecordAllocation applies allocated amounts to this schedule
-func (s *InstallmentSchedule) RecordAllocation(principal, interest, fee, penalty float64) {
-	if penalty > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidPenaltyAmt, 64)
-		s.PaidPenaltyAmt = strconv.FormatFloat(paid+penalty, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-		s.DuePenaltyAmt = strconv.FormatFloat(due-penalty, 'f', 4, 64)
-	}
-	if fee > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidFeeAmt, 64)
-		s.PaidFeeAmt = strconv.FormatFloat(paid+fee, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
-		s.DueFeeAmt = strconv.FormatFloat(due-fee, 'f', 4, 64)
-	}
-	if interest > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
-		s.PaidInterestAmt = strconv.FormatFloat(paid+interest, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
-		s.DueInterestAmt = strconv.FormatFloat(due-interest, 'f', 4, 64)
-	}
-	if principal > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidPrincipalAmt, 64)
-		s.PaidPrincipalAmt = strconv.FormatFloat(paid+principal, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-		s.DuePrincipalAmt = strconv.FormatFloat(due-principal, 'f', 4, 64)
+func (s *InstallmentSchedule) RecordAllocation(principal, interest, fee, penalty decimal.Money) {
+	for _, c := range []struct {
+		paid, due *string
+		amt       decimal.Money
+	}{
+		{&s.PaidPenaltyAmt, &s.DuePenaltyAmt, penalty},
+		{&s.PaidFeeAmt, &s.DueFeeAmt, fee},
+		{&s.PaidInterestAmt, &s.DueInterestAmt, interest},
+		{&s.PaidPrincipalAmt, &s.DuePrincipalAmt, principal},
+	} {
+		if c.amt.IsPositive() {
+			shift(c.paid, c.amt)
+			shift(c.due, c.amt.Neg())
+		}
 	}
 
 	if s.IsFullyPaid() {
@@ -78,30 +68,20 @@ func (s *InstallmentSchedule) RecordAllocation(principal, interest, fee, penalty
 }
 
 // UnwindAllocation removes allocated amounts from this schedule
-func (s *InstallmentSchedule) UnwindAllocation(principal, interest, fee, penalty float64) {
-	if penalty > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidPenaltyAmt, 64)
-		s.PaidPenaltyAmt = strconv.FormatFloat(paid-penalty, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-		s.DuePenaltyAmt = strconv.FormatFloat(due+penalty, 'f', 4, 64)
-	}
-	if fee > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidFeeAmt, 64)
-		s.PaidFeeAmt = strconv.FormatFloat(paid-fee, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
-		s.DueFeeAmt = strconv.FormatFloat(due+fee, 'f', 4, 64)
-	}
-	if interest > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
-		s.PaidInterestAmt = strconv.FormatFloat(paid-interest, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
-		s.DueInterestAmt = strconv.FormatFloat(due+interest, 'f', 4, 64)
-	}
-	if principal > 0 {
-		paid, _ := strconv.ParseFloat(s.PaidPrincipalAmt, 64)
-		s.PaidPrincipalAmt = strconv.FormatFloat(paid-principal, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-		s.DuePrincipalAmt = strconv.FormatFloat(due+principal, 'f', 4, 64)
+func (s *InstallmentSchedule) UnwindAllocation(principal, interest, fee, penalty decimal.Money) {
+	for _, c := range []struct {
+		paid, due *string
+		amt       decimal.Money
+	}{
+		{&s.PaidPenaltyAmt, &s.DuePenaltyAmt, penalty},
+		{&s.PaidFeeAmt, &s.DueFeeAmt, fee},
+		{&s.PaidInterestAmt, &s.DueInterestAmt, interest},
+		{&s.PaidPrincipalAmt, &s.DuePrincipalAmt, principal},
+	} {
+		if c.amt.IsPositive() {
+			shift(c.paid, c.amt.Neg())
+			shift(c.due, c.amt)
+		}
 	}
 
 	if !s.IsFullyPaid() {
@@ -124,12 +104,7 @@ func (s *InstallmentSchedule) UnwindAllocation(principal, interest, fee, penalty
 
 // IsFullyPaid checks if there are any outstanding amounts
 func (s *InstallmentSchedule) IsFullyPaid() bool {
-	duePrincipal, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-	dueInterest, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
-	dueFee, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
-	duePenalty, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-	total := duePrincipal + dueInterest + dueFee + duePenalty
-	return total <= 0.0001 // tolerance for floating point
+	return dueTotal(s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt).LessThanOrEqual(paidTolerance)
 }
 
 // CalculateDue checks if the schedule is past due and updates the state and DaysPastDue
@@ -154,44 +129,23 @@ func (s *InstallmentSchedule) CalculateDue(now time.Time) {
 	s.UpdatedAt = now
 }
 
-// AccruePenalty calculates and adds a penalty amount to the schedule, returning the accrued amount
-func (s *InstallmentSchedule) AccruePenalty(penaltyRate float64, now time.Time) float64 {
-	if s.State != valueobject.ScheduleStateLate || s.DaysPastDue <= 0 {
-		return 0
-	}
-
-	// Ensure we only accrue once per day
-	if s.LastPenaltyAppliedDate != nil {
-		lastAppliedDay := time.Date(s.LastPenaltyAppliedDate.Year(), s.LastPenaltyAppliedDate.Month(), s.LastPenaltyAppliedDate.Day(), 0, 0, 0, 0, s.LastPenaltyAppliedDate.Location())
-		currentDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-		if !currentDay.After(lastAppliedDay) {
-			return 0 // Already applied today
-		}
-	}
-
-	duePrincipal, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-	if duePrincipal <= 0 {
-		return 0
-	}
-
-	// Simple penalty: daily rate * due principal
-	penaltyAmt := duePrincipal * penaltyRate
-	if penaltyAmt > 0 {
-		currentDuePenalty, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-		s.DuePenaltyAmt = strconv.FormatFloat(currentDuePenalty+penaltyAmt, 'f', 4, 64)
-
-		// Update LastPenaltyAppliedDate
-		s.LastPenaltyAppliedDate = &now
-		s.UpdatedAt = now
-	}
-
-	return penaltyAmt
+// AccruePenalty adds one day's penalty (due principal x daily rate, rounded half-up) to a LATE
+// schedule, at most once per calendar day, and returns it.
+func (s *InstallmentSchedule) AccruePenalty(penaltyRate decimal.Money, now time.Time) decimal.Money {
+	return s.accruePenalty(penaltyRate, now, nil)
 }
 
-// AccruePenaltyCapped calculates and adds a penalty amount to the schedule up to a maximum allowed headroom limit.
-func (s *InstallmentSchedule) AccruePenaltyCapped(penaltyRate float64, now time.Time, maxAllowed float64) float64 {
-	if s.State != valueobject.ScheduleStateLate || s.DaysPastDue <= 0 || maxAllowed <= 0 {
-		return 0
+// AccruePenaltyCapped is AccruePenalty limited to maxAllowed (the OJK cap headroom).
+func (s *InstallmentSchedule) AccruePenaltyCapped(penaltyRate decimal.Money, now time.Time, maxAllowed decimal.Money) decimal.Money {
+	if !maxAllowed.IsPositive() {
+		return decimal.Zero()
+	}
+	return s.accruePenalty(penaltyRate, now, &maxAllowed)
+}
+
+func (s *InstallmentSchedule) accruePenalty(penaltyRate decimal.Money, now time.Time, maxAllowed *decimal.Money) decimal.Money {
+	if s.State != valueobject.ScheduleStateLate || s.DaysPastDue <= 0 {
+		return decimal.Zero()
 	}
 
 	// Ensure we only accrue once per day
@@ -199,26 +153,24 @@ func (s *InstallmentSchedule) AccruePenaltyCapped(penaltyRate float64, now time.
 		lastAppliedDay := time.Date(s.LastPenaltyAppliedDate.Year(), s.LastPenaltyAppliedDate.Month(), s.LastPenaltyAppliedDate.Day(), 0, 0, 0, 0, s.LastPenaltyAppliedDate.Location())
 		currentDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		if !currentDay.After(lastAppliedDay) {
-			return 0 // Already applied today
+			return decimal.Zero() // Already applied today
 		}
 	}
 
-	duePrincipal, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-	if duePrincipal <= 0 {
-		return 0
+	duePrincipal := decimal.ParseOrZero(s.DuePrincipalAmt)
+	if !duePrincipal.IsPositive() {
+		return decimal.Zero()
 	}
 
-	penaltyAmt := duePrincipal * penaltyRate
-	if penaltyAmt > maxAllowed {
-		penaltyAmt = maxAllowed
+	penaltyAmt := decimal.Round4(duePrincipal.Mul(penaltyRate))
+	if maxAllowed != nil {
+		penaltyAmt = decimal.Min(penaltyAmt, *maxAllowed)
 	}
-
-	if penaltyAmt > 0 {
-		currentDuePenalty, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-		s.DuePenaltyAmt = strconv.FormatFloat(currentDuePenalty+penaltyAmt, 'f', 4, 64)
+	if penaltyAmt.IsPositive() {
+		shift(&s.DuePenaltyAmt, penaltyAmt)
 		s.LastPenaltyAppliedDate = &now
 		s.UpdatedAt = now
+		return penaltyAmt
 	}
-
-	return penaltyAmt
+	return decimal.Zero()
 }

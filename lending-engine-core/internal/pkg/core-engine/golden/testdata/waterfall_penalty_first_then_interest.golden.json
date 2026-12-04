@@ -8,30 +8,30 @@
     },
     {
       "type": "REPAYMENT_INTEREST",
-      "amount": "23671.2329",
+      "amount": "23671.2328",
       "on_installment": 1
     },
     {
       "type": "REPAYMENT_PRINCIPAL",
-      "amount": "25094.1993",
+      "amount": "25094.1994",
       "on_installment": 1
     }
   ],
   "schedules": [
     {
-      "DuePrincipal": "374905.8007",
+      "DuePrincipal": "374905.8006",
       "DueInterest": "0.0000",
       "DueFee": "0.0000",
       "DuePenalty": "0.0000",
-      "PaidPrincipal": "25094.1993",
-      "PaidInterest": "23671.2329",
+      "PaidPrincipal": "25094.1994",
+      "PaidInterest": "23671.2328",
       "PaidFee": "0.0000",
       "PaidPenalty": "1234.5678",
       "State": "PENDING"
     },
     {
       "DuePrincipal": "400000.0000",
-      "DueInterest": "23671.2329",
+      "DueInterest": "23671.2328",
       "DueFee": "0.0000",
       "DuePenalty": "0.0000",
       "PaidPrincipal": "0.0000",
@@ -42,7 +42,7 @@
     },
     {
       "DuePrincipal": "400000.0000",
-      "DueInterest": "23671.2329",
+      "DueInterest": "23671.2330",
       "DueFee": "0.0000",
       "DuePenalty": "0.0000",
       "PaidPrincipal": "0.0000",
@@ -53,6 +53,6 @@
     }
   ],
   "account_state": "ACTIVE",
-  "eod_balance_principal": "1174905.8007",
+  "eod_balance_principal": "1174905.8006",
   "advance_payment_balance": "0.0000"
 }

@@ -1,11 +1,9 @@
 package usecase
 
 import (
-	"math"
 	"github.com/crediq/core/pkg/util/decimal"
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/crediq/core/pkg/contextdecorator"
@@ -64,12 +62,12 @@ func (u *earlySettlementUsecaseImpl) GetQuote(ctx context.Context, accountID str
 		p, i, f, pen, w, tot := account.GenerateEarlySettlementQuote(schedules, time.Now())
 
 		resp = &EarlySettlementQuoteResponse{
-			PrincipalOutstanding:  strconv.FormatFloat(p, 'f', 4, 64),
-			InterestOutstanding:   strconv.FormatFloat(i, 'f', 4, 64),
-			FeesOutstanding:       strconv.FormatFloat(f, 'f', 4, 64),
-			PenaltiesOutstanding:  strconv.FormatFloat(pen, 'f', 4, 64),
-			InterestWaiver:        strconv.FormatFloat(w, 'f', 4, 64),
-			TotalSettlementAmount: strconv.FormatFloat(tot, 'f', 4, 64),
+			PrincipalOutstanding:  decimal.Format(p),
+			InterestOutstanding:   decimal.Format(i),
+			FeesOutstanding:       decimal.Format(f),
+			PenaltiesOutstanding:  decimal.Format(pen),
+			InterestWaiver:        decimal.Format(w),
+			TotalSettlementAmount: decimal.Format(tot),
 		}
 		return nil
 	})
@@ -94,14 +92,14 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 
 		now := time.Now()
 		_, _, _, _, _, totalQuoteAmt := account.GenerateEarlySettlementQuote(schedules, now)
-		if totalQuoteAmt <= 0 {
+		if !totalQuoteAmt.IsPositive() {
 			return fmt.Errorf("nothing to settle: outstanding balance is 0")
 		}
 		// The caller states what they paid. Closing the account for a different figure would leave
-		// the books and the cash disagreeing.
-		paid := decimal.ParseDecimal(amount)
-		if math.Abs(paid-totalQuoteAmt) > 0.0001 {
-			return fmt.Errorf("%w: paid %s, settlement quote is %s", aggregate.ErrSettlementAmountMismatch, amount, strconv.FormatFloat(totalQuoteAmt, 'f', 4, 64))
+		// the books and the cash disagreeing. The comparison is exact (4 decimals).
+		paid, perr := decimal.Parse(amount)
+		if perr != nil || !decimal.Round4(paid).Equal(totalQuoteAmt) {
+			return fmt.Errorf("%w: paid %s, settlement quote is %s", aggregate.ErrSettlementAmountMismatch, amount, decimal.Format(totalQuoteAmt))
 		}
 
 		author := "SYSTEM"
@@ -123,7 +121,7 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 		payment := aggregate.BuildPayment(
 			companyID,
 			accountID,
-			strconv.FormatFloat(totalQuoteAmt, 'f', 4, 64),
+			decimal.Format(totalQuoteAmt),
 			account.CurrencyCode,
 			idempotencyKey,
 			method,
@@ -163,20 +161,11 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 			return fmt.Errorf("failed to update account: %w", err)
 		}
 
-		var principalApplied, interestApplied, penaltyApplied, feeApplied float64
-		for _, txn := range transactions {
-			amt, _ := strconv.ParseFloat(txn.Amount, 64)
-			switch txn.TransactionType {
-			case valueobject.TransactionTypeRepaymentPrincipal:
-				principalApplied += amt
-			case valueobject.TransactionTypeRepaymentInterest:
-				interestApplied += amt
-			case valueobject.TransactionTypeRepaymentPenalty:
-				penaltyApplied += amt
-			case valueobject.TransactionTypeRepaymentFee:
-				feeApplied += amt
-			}
-		}
+		totals := amountsByType(transactions)
+		principalApplied := sumOf(totals, valueobject.TransactionTypeRepaymentPrincipal)
+		interestApplied := sumOf(totals, valueobject.TransactionTypeRepaymentInterest)
+		penaltyApplied := sumOf(totals, valueobject.TransactionTypeRepaymentPenalty)
+		feeApplied := sumOf(totals, valueobject.TransactionTypeRepaymentFee)
 
 		if err := WireRepaymentFunding(ctx, uow, account, principalApplied); err != nil {
 			return fmt.Errorf("failed to wire early settlement repayment funding: %w", err)
@@ -188,10 +177,10 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 			payment.CurrencyCode,
 			payment.CreatedAt,
 			payment.PaymentMethod,
-			strconv.FormatFloat(principalApplied, 'f', 2, 64),
-			strconv.FormatFloat(interestApplied, 'f', 2, 64),
-			strconv.FormatFloat(penaltyApplied, 'f', 2, 64),
-			strconv.FormatFloat(feeApplied, 'f', 2, 64),
+			decimal.FormatScale(principalApplied, 2),
+			decimal.FormatScale(interestApplied, 2),
+			decimal.FormatScale(penaltyApplied, 2),
+			decimal.FormatScale(feeApplied, 2),
 			payment.ExternalReference,
 			"EARLY_SETTLEMENT",
 		)

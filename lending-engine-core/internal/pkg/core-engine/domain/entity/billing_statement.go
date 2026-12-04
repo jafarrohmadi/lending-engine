@@ -1,10 +1,10 @@
 package entity
 
 import (
-	"strconv"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 type BillingStatement struct {
@@ -41,44 +41,27 @@ func (BillingStatement) TableName() string {
 }
 
 // UnwindAllocation removes allocated payment amounts from this statement
-func (stmt *BillingStatement) UnwindAllocation(principal, interest, fee, penalty float64) {
-	if penalty > 0 {
-		paid, _ := strconv.ParseFloat(stmt.PaidPenaltyAmt, 64)
-		stmt.PaidPenaltyAmt = strconv.FormatFloat(paid-penalty, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(stmt.DuePenaltyAmt, 64)
-		stmt.DuePenaltyAmt = strconv.FormatFloat(due+penalty, 'f', 4, 64)
-	}
-	if fee > 0 {
-		paid, _ := strconv.ParseFloat(stmt.PaidFeeAmt, 64)
-		stmt.PaidFeeAmt = strconv.FormatFloat(paid-fee, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(stmt.DueFeeAmt, 64)
-		stmt.DueFeeAmt = strconv.FormatFloat(due+fee, 'f', 4, 64)
-	}
-	if interest > 0 {
-		paid, _ := strconv.ParseFloat(stmt.PaidInterestAmt, 64)
-		stmt.PaidInterestAmt = strconv.FormatFloat(paid-interest, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(stmt.DueInterestAmt, 64)
-		stmt.DueInterestAmt = strconv.FormatFloat(due+interest, 'f', 4, 64)
-	}
-	if principal > 0 {
-		paid, _ := strconv.ParseFloat(stmt.PaidPrincipalAmt, 64)
-		stmt.PaidPrincipalAmt = strconv.FormatFloat(paid-principal, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(stmt.DuePrincipalAmt, 64)
-		stmt.DuePrincipalAmt = strconv.FormatFloat(due+principal, 'f', 4, 64)
+func (stmt *BillingStatement) UnwindAllocation(principal, interest, fee, penalty decimal.Money) {
+	for _, c := range []struct {
+		paid, due *string
+		amt       decimal.Money
+	}{
+		{&stmt.PaidPenaltyAmt, &stmt.DuePenaltyAmt, penalty},
+		{&stmt.PaidFeeAmt, &stmt.DueFeeAmt, fee},
+		{&stmt.PaidInterestAmt, &stmt.DueInterestAmt, interest},
+		{&stmt.PaidPrincipalAmt, &stmt.DuePrincipalAmt, principal},
+	} {
+		if c.amt.IsPositive() {
+			shift(c.paid, c.amt.Neg())
+			shift(c.due, c.amt)
+		}
 	}
 
 	// Update statement totals
-	totalPaid, _ := strconv.ParseFloat(stmt.TotalPayments, 64)
-	stmt.TotalPayments = strconv.FormatFloat(totalPaid-(principal+interest+fee+penalty), 'f', 4, 64)
+	shift(&stmt.TotalPayments, decimal.Sum(principal, interest, fee, penalty).Neg())
 
 	// Recalculate state
-	stmtDuePrincipal, _ := strconv.ParseFloat(stmt.DuePrincipalAmt, 64)
-	stmtDueInterest, _ := strconv.ParseFloat(stmt.DueInterestAmt, 64)
-	stmtDueFee, _ := strconv.ParseFloat(stmt.DueFeeAmt, 64)
-	stmtDuePenalty, _ := strconv.ParseFloat(stmt.DuePenaltyAmt, 64)
-	totalRemainingDue := stmtDuePrincipal + stmtDueInterest + stmtDueFee + stmtDuePenalty
-
-	if totalRemainingDue > 0 {
+	if dueTotal(stmt.DuePrincipalAmt, stmt.DueInterestAmt, stmt.DueFeeAmt, stmt.DuePenaltyAmt).IsPositive() {
 		stmt.State = valueobject.StatementStateIssued
 	} else {
 		stmt.State = valueobject.StatementStatePaid

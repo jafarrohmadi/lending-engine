@@ -4,13 +4,13 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
 	"github.com/crediq/core/internal/pkg/core-engine/repository"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 type ReversePaymentUsecase interface {
@@ -123,21 +123,12 @@ func (u *reversePaymentUsecaseImpl) Execute(ctx context.Context, paymentID strin
 			return fmt.Errorf("failed to update payment status: %w", err)
 		}
 
-		var principalReversed, interestReversed, penaltyReversed float64
-		for _, txn := range txns {
-			amt, _ := strconv.ParseFloat(txn.Amount, 64)
-			switch txn.TransactionType {
-			case valueobject.TransactionTypeRepaymentPrincipal:
-				principalReversed += amt
-			case valueobject.TransactionTypeRepaymentInterest:
-				interestReversed += amt
-			case valueobject.TransactionTypeRepaymentPenalty:
-				penaltyReversed += amt
-			case valueobject.TransactionTypeOverpayment:
-				if account.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
-					principalReversed += amt
-				}
-			}
+		totals := amountsByType(txns)
+		principalReversed := sumOf(totals, valueobject.TransactionTypeRepaymentPrincipal)
+		interestReversed := sumOf(totals, valueobject.TransactionTypeRepaymentInterest)
+		penaltyReversed := sumOf(totals, valueobject.TransactionTypeRepaymentPenalty)
+		if account.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+			principalReversed = principalReversed.Add(sumOf(totals, valueobject.TransactionTypeOverpayment))
 		}
 
 		if err := WireReversalFunding(ctx, uow, account, principalReversed); err != nil {
@@ -151,9 +142,9 @@ func (u *reversePaymentUsecaseImpl) Execute(ctx context.Context, paymentID strin
 			payment.Amount,
 			account.CurrencyCode,
 			"ADMIN_REVERSAL",
-			strconv.FormatFloat(principalReversed, 'f', 2, 64),
-			strconv.FormatFloat(interestReversed, 'f', 2, 64),
-			strconv.FormatFloat(penaltyReversed, 'f', 2, 64),
+			decimal.FormatScale(principalReversed, 2),
+			decimal.FormatScale(interestReversed, 2),
+			decimal.FormatScale(penaltyReversed, 2),
 			reversalTxn.CreatedAt,
 		)
 

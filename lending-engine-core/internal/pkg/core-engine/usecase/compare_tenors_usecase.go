@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 	"fmt"
+	"github.com/crediq/core/pkg/util/decimal"
 	"strconv"
 	"time"
 
@@ -56,11 +57,11 @@ type CompareTenorsResult struct {
 
 // Validation errors
 var (
-	ErrCompareNoTenors        = errors.New("tenors must contain at least one value")
-	ErrCompareTooManyTenors   = errors.New("tenors must contain at most 20 values")
+	ErrCompareNoTenors         = errors.New("tenors must contain at least one value")
+	ErrCompareTooManyTenors    = errors.New("tenors must contain at most 20 values")
 	ErrCompareInvalidPrincipal = errors.New("principal must be > 0")
-	ErrCompareInvalidRate     = errors.New("annual_rate must be >= 0")
-	ErrCompareInvalidTenor    = errors.New("each tenor value must be > 0")
+	ErrCompareInvalidRate      = errors.New("annual_rate must be >= 0")
+	ErrCompareInvalidTenor     = errors.New("each tenor value must be > 0")
 )
 
 // CompareTenors returns a side-by-side comparison of multiple loan tenors.
@@ -85,8 +86,8 @@ func CompareTenors(req CompareTenorsRequest) (*CompareTenorsResult, error) {
 		params := service.ScheduleParams{
 			CompanyID:    "simulation",
 			AccountID:    "simulation",
-			Principal:    req.Principal,
-			InterestRate: req.AnnualRate,
+			Principal:    decimal.FromFloat(req.Principal),
+			InterestRate: decimal.FromFloat(req.AnnualRate),
 			InterestType: interestType,
 			Installments: tenor,
 			PeriodUnit:   string(valueobject.PeriodMonth),

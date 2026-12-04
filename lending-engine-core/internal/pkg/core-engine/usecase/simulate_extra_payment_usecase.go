@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 	"fmt"
+	"github.com/crediq/core/pkg/util/decimal"
 	"math"
 	"strconv"
 	"time"
@@ -73,7 +74,7 @@ type SimulatedLoanSummary struct {
 // SimulateExtraPaymentResult is the full response from SimulateExtraPayment.
 type SimulateExtraPaymentResult struct {
 	Original           LoanSummary          `json:"original"`
-	Simulated          SimulatedLoanSummary  `json:"simulated"`
+	Simulated          SimulatedLoanSummary `json:"simulated"`
 	Schedules          []SimScheduleRow     `json:"schedules"`
 	ExtraPaymentEvents []ExtraPaymentEvent  `json:"extra_payment_events"`
 }
@@ -113,8 +114,8 @@ func SimulateExtraPayment(req SimulateExtraPaymentRequest) (*SimulateExtraPaymen
 	origParams := service.ScheduleParams{
 		CompanyID:    "simulation",
 		AccountID:    "simulation",
-		Principal:    req.Principal,
-		InterestRate: req.AnnualRate,
+		Principal:    decimal.FromFloat(req.Principal),
+		InterestRate: decimal.FromFloat(req.AnnualRate),
 		InterestType: interestType,
 		Installments: req.Tenor,
 		PeriodUnit:   string(valueobject.PeriodMonth),
@@ -378,5 +379,3 @@ func validateSimExtraPaymentRequest(req SimulateExtraPaymentRequest) error {
 	}
 	return nil
 }
-
-

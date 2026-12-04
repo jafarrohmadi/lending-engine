@@ -3,7 +3,7 @@
   "transactions": [
     {
       "type": "REPAYMENT_INTEREST",
-      "amount": "23671.2329",
+      "amount": "23671.2328",
       "on_installment": 1
     },
     {
@@ -13,7 +13,7 @@
     },
     {
       "type": "REPAYMENT_INTEREST",
-      "amount": "328.7671",
+      "amount": "328.7672",
       "on_installment": 2
     }
   ],
@@ -24,25 +24,25 @@
       "DueFee": "0.0000",
       "DuePenalty": "0.0000",
       "PaidPrincipal": "400000.0000",
-      "PaidInterest": "23671.2329",
+      "PaidInterest": "23671.2328",
       "PaidFee": "0.0000",
       "PaidPenalty": "0.0000",
       "State": "PAID"
     },
     {
       "DuePrincipal": "400000.0000",
-      "DueInterest": "23342.4658",
+      "DueInterest": "23342.4656",
       "DueFee": "0.0000",
       "DuePenalty": "0.0000",
       "PaidPrincipal": "0.0000",
-      "PaidInterest": "328.7671",
+      "PaidInterest": "328.7672",
       "PaidFee": "0.0000",
       "PaidPenalty": "0.0000",
       "State": "PENDING"
     },
     {
       "DuePrincipal": "400000.0000",
-      "DueInterest": "23671.2329",
+      "DueInterest": "23671.2330",
       "DueFee": "0.0000",
       "DuePenalty": "0.0000",
       "PaidPrincipal": "0.0000",

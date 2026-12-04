@@ -7,6 +7,7 @@ import (
 	"github.com/crediq/core/internal/delivery/rest/exception"
 	"github.com/crediq/core/internal/delivery/rest/response"
 	"github.com/crediq/core/internal/pkg/core-engine/usecase"
+	"github.com/crediq/core/pkg/util/decimal"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -20,13 +21,15 @@ func NewDrawdownController(uc usecase.DrawdownUsecase) *DrawdownController {
 	}
 }
 
+// Drawdown amounts are decimal strings ("400000.00"). A JSON number is still accepted during the
+// transition period and is read exactly (decimal.JSONAmount).
 type AuthorizeDrawdownRequest struct {
-	Amount float64 `json:"amount"`
+	Amount decimal.JSONAmount `json:"amount"`
 }
 
 type SettleDrawdownRequest struct {
-	Amount           float64 `json:"amount"`
-	SettlementAmount float64 `json:"settlement_amount"`
+	Amount           decimal.JSONAmount `json:"amount"`
+	SettlementAmount decimal.JSONAmount `json:"settlement_amount"`
 }
 
 func (c *DrawdownController) Authorize(w http.ResponseWriter, r *http.Request) {
@@ -37,12 +40,12 @@ func (c *DrawdownController) Authorize(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req AuthorizeDrawdownRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Amount <= 0 {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !req.Amount.Money.IsPositive() {
 		response.JSON(w, http.StatusBadRequest, response.BuildErrorResponse(response.ValidationError))
 		return
 	}
 
-	drawdownID, err := c.uc.Authorize(r.Context(), accountID, req.Amount)
+	drawdownID, err := c.uc.Authorize(r.Context(), accountID, req.Amount.Money)
 	if err != nil {
 		apiErr := exception.HandleError(r.Context(), err)
 		response.JSON(w, apiErr.StatusCode, apiErr)
@@ -69,12 +72,12 @@ func (c *DrawdownController) Settle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	amt := req.Amount
-	if amt <= 0 {
-		amt = req.SettlementAmount
+	amt := req.Amount.Money
+	if !amt.IsPositive() {
+		amt = req.SettlementAmount.Money
 	}
 
-	if amt <= 0 {
+	if !amt.IsPositive() {
 		response.JSON(w, http.StatusBadRequest, response.BuildErrorResponse(response.ValidationError))
 		return
 	}

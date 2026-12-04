@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"strconv"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
@@ -15,6 +13,7 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/event"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/service"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 var ErrMaxRestructureExceeded = errors.New("lending-engine-core:max restructure exceeded")
@@ -40,6 +39,14 @@ const (
 	txnDescManualWriteOff   = "Manual account write-off"
 	txnDescAutoWriteOff     = "Delinquent account write-off"
 )
+
+// minimumPaymentShare is the share of a statement's closing balance due as minimum payment. It is
+// fixed at 10%; the product's minimum_payment_percentage is not snapshotted to the account (F-42).
+var minimumPaymentShare = decimal.MustParse("0.1")
+
+// billSettledTolerance is the residue at or below which a statement counts as paid (rows written
+// by the old float code could keep 0.0001).
+var billSettledTolerance = decimal.MustParse("0.0001")
 
 type CreditAccount struct {
 	base.AggregateRoot    `db:"-" json:"-"`
@@ -270,13 +277,11 @@ func (c *CreditAccount) Disburse(now time.Time, author string) (*entity.CreditTr
 // [service.GenerateSchedules] in schedule_generator.go so that it can be tested and
 // reused without a CreditAccount receiver.
 func (c *CreditAccount) GenerateSchedules(startDate time.Time) []entity.InstallmentSchedule {
-	rate, _ := strconv.ParseFloat(c.InterestRate, 64)
-	principal, _ := strconv.ParseFloat(c.OriginalPrincipal, 64)
 	return service.GenerateSchedules(service.ScheduleParams{
 		CompanyID:          c.CompanyID,
 		AccountID:          c.ID,
-		Principal:          principal,
-		InterestRate:       rate,
+		Principal:          decimal.ParseOrZero(c.OriginalPrincipal),
+		InterestRate:       decimal.ParseOrZero(c.InterestRate),
 		InterestType:       c.InterestType,
 		Installments:       c.RepaymentNumberOfInstallments,
 		PeriodUnit:         c.RepaymentPeriodUnit,
@@ -289,60 +294,55 @@ func (c *CreditAccount) GenerateSchedules(startDate time.Time) []entity.Installm
 // ProcessInstallmentPayment allocates paymentAmt across the given schedules
 // in the order defined by RepaymentAllocationOrder.
 // Returns the unallocated remainder and the ledger transactions generated.
-func (c *CreditAccount) ProcessInstallmentPayment(schedules []entity.InstallmentSchedule, paymentAmt float64, author string, description string) (float64, []entity.CreditTransaction) {
-	remaining := paymentAmt
+func (c *CreditAccount) ProcessInstallmentPayment(schedules []entity.InstallmentSchedule, paymentAmt decimal.Money, author string, description string) (decimal.Money, []entity.CreditTransaction) {
+	remaining := decimal.Round4(paymentAmt)
 	order := service.ParseAllocationOrder(c.RepaymentAllocationOrder)
 
 	var transactions []entity.CreditTransaction
-	var totalPrincipalAlloc, totalIntAlloc, totalFeeAlloc, totalPenAlloc float64
+	totalPrincipalAlloc, totalIntAlloc, totalFeeAlloc, totalPenAlloc := decimal.Zero(), decimal.Zero(), decimal.Zero(), decimal.Zero()
 
 	for i := range schedules {
-		if remaining <= 0 {
+		if !remaining.IsPositive() {
 			break
 		}
 		sched := &schedules[i]
-		if sched.State == valueobject.ScheduleStatePaid || sched.State == valueobject.ScheduleStateRestructured {
+		if sched.State == valueobject.ScheduleStatePaid || sched.State == valueobject.ScheduleStateRestructured || sched.State == valueobject.ScheduleStateWrittenOff {
 			continue
 		}
 
-		duePrincipal, _ := strconv.ParseFloat(sched.DuePrincipalAmt, 64)
-		dueInterest, _ := strconv.ParseFloat(sched.DueInterestAmt, 64)
-		dueFee, _ := strconv.ParseFloat(sched.DueFeeAmt, 64)
-		duePenalty, _ := strconv.ParseFloat(sched.DuePenaltyAmt, 64)
-
 		alloc := service.AllocateComponents(remaining, service.DueAmounts{
-			Principal: duePrincipal,
-			Interest:  dueInterest,
-			Fee:       dueFee,
-			Penalty:   duePenalty,
+			Principal: decimal.ParseOrZero(sched.DuePrincipalAmt),
+			Interest:  decimal.ParseOrZero(sched.DueInterestAmt),
+			Fee:       decimal.ParseOrZero(sched.DueFeeAmt),
+			Penalty:   decimal.ParseOrZero(sched.DuePenaltyAmt),
 		}, order)
 		remaining = alloc.Remaining
 
 		sched.RecordAllocation(alloc.Principal, alloc.Interest, alloc.Fee, alloc.Penalty)
 
-		totalPrincipalAlloc += alloc.Principal
-		totalIntAlloc += alloc.Interest
-		totalFeeAlloc += alloc.Fee
-		totalPenAlloc += alloc.Penalty
+		totalPrincipalAlloc = totalPrincipalAlloc.Add(alloc.Principal)
+		totalIntAlloc = totalIntAlloc.Add(alloc.Interest)
+		totalFeeAlloc = totalFeeAlloc.Add(alloc.Fee)
+		totalPenAlloc = totalPenAlloc.Add(alloc.Penalty)
 
 		// Each allocation transaction records the schedule it was applied to, so that a
 		// payment reversal can find and unwind exactly what this payment changed.
 		scheduleID := sched.ID
-		repayment := func(txnType valueobject.TransactionType, amount float64) entity.CreditTransaction {
-			txn := *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, txnType, strconv.FormatFloat(amount, 'f', 4, 64), c.CurrencyCode, description)
+		repayment := func(txnType valueobject.TransactionType, amount decimal.Money) entity.CreditTransaction {
+			txn := *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, txnType, decimal.Format(amount), c.CurrencyCode, description)
 			txn.ScheduleID = &scheduleID
 			return txn
 		}
-		if alloc.Penalty > 0 {
+		if alloc.Penalty.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPenalty, alloc.Penalty))
 		}
-		if alloc.Fee > 0 {
+		if alloc.Fee.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentFee, alloc.Fee))
 		}
-		if alloc.Interest > 0 {
+		if alloc.Interest.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentInterest, alloc.Interest))
 		}
-		if alloc.Principal > 0 {
+		if alloc.Principal.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPrincipal, alloc.Principal))
 		}
 	}
@@ -351,7 +351,7 @@ func (c *CreditAccount) ProcessInstallmentPayment(schedules []entity.Installment
 
 	// The principal balance moves at the moment of payment. The EOD no longer derives it
 	// from transactions (that double counted disbursements and statement repayments).
-	if totalPrincipalAlloc > 0 {
+	if totalPrincipalAlloc.IsPositive() {
 		c.reducePrincipalBalance(totalPrincipalAlloc)
 	}
 
@@ -359,42 +359,25 @@ func (c *CreditAccount) ProcessInstallmentPayment(schedules []entity.Installment
 }
 
 // reducePrincipalBalance lowers the outstanding principal, never below zero.
-func (c *CreditAccount) reducePrincipalBalance(amount float64) {
-	bal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	bal -= amount
-	if bal < 0 {
-		bal = 0
+func (c *CreditAccount) reducePrincipalBalance(amount decimal.Money) {
+	c.EodBalancePrincipal = decimal.Format(decimal.NonNegative(decimal.ParseOrZero(c.EodBalancePrincipal).Sub(amount)))
+}
+
+// moveToPaid adds amount to paid and subtracts it from due (amount may be negative to undo).
+func moveToPaid(paid, due *string, amount decimal.Money) {
+	if amount.IsZero() {
+		return
 	}
-	c.EodBalancePrincipal = strconv.FormatFloat(bal, 'f', 4, 64)
+	*paid = decimal.Format(decimal.ParseOrZero(*paid).Add(amount))
+	*due = decimal.Format(decimal.ParseOrZero(*due).Sub(amount))
 }
 
 // RecordAllocation applies allocated amounts to the aggregate account level fields
-func (c *CreditAccount) RecordAllocation(principal, interest, fee, penalty float64) {
-	if penalty > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidPenalty, 64)
-		c.PaidPenalty = strconv.FormatFloat(paid+penalty, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DuePenalty, 64)
-		c.DuePenalty = strconv.FormatFloat(due-penalty, 'f', 4, 64)
-	}
-	if fee > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidFee, 64)
-		c.PaidFee = strconv.FormatFloat(paid+fee, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DueFee, 64)
-		c.DueFee = strconv.FormatFloat(due-fee, 'f', 4, 64)
-	}
-	if interest > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidInterest, 64)
-		c.PaidInterest = strconv.FormatFloat(paid+interest, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DueInterest, 64)
-		c.DueInterest = strconv.FormatFloat(due-interest, 'f', 4, 64)
-	}
-	if principal > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidPrincipal, 64)
-		c.PaidPrincipal = strconv.FormatFloat(paid+principal, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DuePrincipal, 64)
-		c.DuePrincipal = strconv.FormatFloat(due-principal, 'f', 4, 64)
-	}
-
+func (c *CreditAccount) RecordAllocation(principal, interest, fee, penalty decimal.Money) {
+	moveToPaid(&c.PaidPenalty, &c.DuePenalty, decimal.NonNegative(penalty))
+	moveToPaid(&c.PaidFee, &c.DueFee, decimal.NonNegative(fee))
+	moveToPaid(&c.PaidInterest, &c.DueInterest, decimal.NonNegative(interest))
+	moveToPaid(&c.PaidPrincipal, &c.DuePrincipal, decimal.NonNegative(principal))
 	c.UpdatedAt = time.Now()
 }
 
@@ -455,55 +438,32 @@ func (c *CreditAccount) RecordPaymentReversed(
 }
 
 // UnwindAllocation removes allocated amounts from the aggregate account level fields
-func (c *CreditAccount) UnwindAllocation(principal, interest, fee, penalty float64) {
-	if penalty > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidPenalty, 64)
-		c.PaidPenalty = strconv.FormatFloat(paid-penalty, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DuePenalty, 64)
-		c.DuePenalty = strconv.FormatFloat(due+penalty, 'f', 4, 64)
-	}
-	if fee > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidFee, 64)
-		c.PaidFee = strconv.FormatFloat(paid-fee, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DueFee, 64)
-		c.DueFee = strconv.FormatFloat(due+fee, 'f', 4, 64)
-	}
-	if interest > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidInterest, 64)
-		c.PaidInterest = strconv.FormatFloat(paid-interest, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DueInterest, 64)
-		c.DueInterest = strconv.FormatFloat(due+interest, 'f', 4, 64)
-	}
-	if principal > 0 {
-		paid, _ := strconv.ParseFloat(c.PaidPrincipal, 64)
-		c.PaidPrincipal = strconv.FormatFloat(paid-principal, 'f', 4, 64)
-		due, _ := strconv.ParseFloat(c.DuePrincipal, 64)
-		c.DuePrincipal = strconv.FormatFloat(due+principal, 'f', 4, 64)
-	}
-
+func (c *CreditAccount) UnwindAllocation(principal, interest, fee, penalty decimal.Money) {
+	moveToPaid(&c.PaidPenalty, &c.DuePenalty, decimal.NonNegative(penalty).Neg())
+	moveToPaid(&c.PaidFee, &c.DueFee, decimal.NonNegative(fee).Neg())
+	moveToPaid(&c.PaidInterest, &c.DueInterest, decimal.NonNegative(interest).Neg())
+	moveToPaid(&c.PaidPrincipal, &c.DuePrincipal, decimal.NonNegative(principal).Neg())
 	c.UpdatedAt = time.Now()
 }
 
 // ProcessOverpayment handles excess payment amounts. An empty or unknown handling mode is
 // treated as ADVANCE_PAYMENT so that money received is never silently dropped.
-func (c *CreditAccount) ProcessOverpayment(unallocated float64) error {
-	if unallocated <= 0 {
+func (c *CreditAccount) ProcessOverpayment(unallocated decimal.Money) error {
+	if !unallocated.IsPositive() {
 		return nil
 	}
 
 	if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
-		principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-		newPrincipal := principal - unallocated
+		newPrincipal := decimal.ParseOrZero(c.EodBalancePrincipal).Sub(unallocated)
 
 		// Only floor at 0 if it's an installment/bullet loan.
 		// Revolving statement-based accounts (like VCC) can have negative principal (credit balances).
-		if newPrincipal < 0 && c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
-			newPrincipal = 0
+		if newPrincipal.IsNegative() && c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
+			newPrincipal = decimal.Zero()
 		}
-		c.EodBalancePrincipal = strconv.FormatFloat(newPrincipal, 'f', 4, 64)
+		c.EodBalancePrincipal = decimal.Format(newPrincipal)
 	} else {
-		bal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
-		c.AdvancePaymentBalance = strconv.FormatFloat(bal+unallocated, 'f', 4, 64)
+		c.AdvancePaymentBalance = decimal.Format(decimal.ParseOrZero(c.AdvancePaymentBalance).Add(unallocated))
 	}
 	c.UpdatedAt = time.Now()
 	return nil
@@ -512,14 +472,15 @@ func (c *CreditAccount) ProcessOverpayment(unallocated float64) error {
 // ApplyOverpayment applies the unallocated part of a payment to the account and returns the
 // OVERPAYMENT ledger transaction that records it (nil when there is nothing to apply).
 // It is the single place where an overpayment changes balances.
-func (c *CreditAccount) ApplyOverpayment(unallocated float64, description string) (*entity.CreditTransaction, error) {
-	if unallocated <= 0 {
+func (c *CreditAccount) ApplyOverpayment(unallocated decimal.Money, description string) (*entity.CreditTransaction, error) {
+	unallocated = decimal.Round4(unallocated)
+	if !unallocated.IsPositive() {
 		return nil, nil
 	}
 	if err := c.ProcessOverpayment(unallocated); err != nil {
 		return nil, err
 	}
-	return entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, strconv.FormatFloat(unallocated, 'f', 4, 64), c.CurrencyCode, description+" - Overpayment"), nil
+	return entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, decimal.Format(unallocated), c.CurrencyCode, description+" - Overpayment"), nil
 }
 
 // CheckForClosure checks if all schedules are paid and closes the account if so
@@ -543,10 +504,8 @@ func (c *CreditAccount) CheckForClosure(schedules []entity.InstallmentSchedule) 
 }
 
 // UpdateEodBalance updates the principal balance using the transaction watermark to prevent double counting
-func (c *CreditAccount) UpdateEodBalance(netPrincipalDelta float64, latestTxnDate time.Time) {
-	principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	newPrincipal := principal + netPrincipalDelta
-	c.EodBalancePrincipal = strconv.FormatFloat(newPrincipal, 'f', 4, 64)
+func (c *CreditAccount) UpdateEodBalance(netPrincipalDelta decimal.Money, latestTxnDate time.Time) {
+	c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Add(netPrincipalDelta))
 
 	c.EodBalancePrincipalLastProcessedTransaction = &latestTxnDate
 	now := time.Now()
@@ -596,15 +555,14 @@ func (c *CreditAccount) LateDetection(schedules []entity.InstallmentSchedule, no
 
 // earnedInterest is the interest of the installment schedules earned by now. Restructured
 // installments are closed; only the interest that was paid on them counts.
-func earnedInterest(schedules []entity.InstallmentSchedule, now time.Time) float64 {
-	total := 0.0
+func earnedInterest(schedules []entity.InstallmentSchedule, now time.Time) decimal.Money {
+	total := decimal.Zero()
 	for _, s := range schedules {
 		if s.State == valueobject.ScheduleStateRestructured {
-			paid, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
-			total += paid
+			total = total.Add(decimal.ParseOrZero(s.PaidInterestAmt))
 			continue
 		}
-		total += service.EarnedScheduleInterest(s, now)
+		total = total.Add(service.EarnedScheduleInterest(s, now))
 	}
 	return total
 }
@@ -617,26 +575,21 @@ func earnedInterest(schedules []entity.InstallmentSchedule, now time.Time) float
 // schedule is made (F-17). It used to add daily interest on the balance on top of the scheduled
 // interest for DECLINING_BALANCE, charging interest twice, and FLAT interest was never recognised
 // as income at all. Nothing is recognised in DEFAULT or FROZEN (non-accrual).
-func (c *CreditAccount) RecognizeEarnedInterest(schedules []entity.InstallmentSchedule, recognizedSoFar float64, now time.Time, description string) []entity.CreditTransaction {
+func (c *CreditAccount) RecognizeEarnedInterest(schedules []entity.InstallmentSchedule, recognizedSoFar decimal.Money, now time.Time, description string) []entity.CreditTransaction {
 	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
 		return nil
 	}
 	if c.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
 		return nil // revolving interest accrues on statements, see AccrueInterestStatement
 	}
-	delta := roundMoney(earnedInterest(schedules, now) - recognizedSoFar)
-	if delta <= 0 {
+	delta := decimal.Round4(earnedInterest(schedules, now).Sub(recognizedSoFar))
+	if !delta.IsPositive() {
 		return nil
 	}
 	c.LastInterestAppliedDate = &now
 	c.UpdatedAt = now
-	txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(delta, 'f', 4, 64), c.CurrencyCode, description)
+	txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, decimal.Format(delta), c.CurrencyCode, description)
 	return []entity.CreditTransaction{*txn}
-}
-
-// roundMoney rounds to the 4 decimals money is stored with.
-func roundMoney(v float64) float64 {
-	return math.Round(v*10000) / 10000
 }
 
 // AccruePenalty accrues penalties across all schedules.
@@ -647,8 +600,8 @@ func (c *CreditAccount) AccruePenalty(schedules []entity.InstallmentSchedule, no
 	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
 		return transactions
 	}
-	penaltyRate, _ := strconv.ParseFloat(c.PenaltyRate, 64)
-	if penaltyRate <= 0 {
+	penaltyRate := decimal.ParseOrZero(c.PenaltyRate)
+	if !penaltyRate.IsPositive() {
 		return transactions
 	}
 
@@ -661,65 +614,59 @@ func (c *CreditAccount) AccruePenalty(schedules []entity.InstallmentSchedule, no
 		return transactions // Already capped
 	}
 
-	totalPenaltyAccrued := 0.0
+	totalPenaltyAccrued := decimal.Zero()
 	for i := range schedules {
 		sched := &schedules[i]
-		var amt float64
+		var amt decimal.Money
 		if c.EnableInterestPenaltyCap {
-			amt = sched.AccruePenaltyCapped(penaltyRate, now, cap.CapHeadroom()-totalPenaltyAccrued)
+			amt = sched.AccruePenaltyCapped(penaltyRate, now, cap.CapHeadroom().Sub(totalPenaltyAccrued))
 		} else {
 			amt = sched.AccruePenalty(penaltyRate, now)
 		}
-		totalPenaltyAccrued += amt
+		totalPenaltyAccrued = totalPenaltyAccrued.Add(amt)
 	}
 
-	if totalPenaltyAccrued > 0 {
-		currentDuePenalty, _ := strconv.ParseFloat(c.DuePenalty, 64)
-		c.DuePenalty = strconv.FormatFloat(currentDuePenalty+totalPenaltyAccrued, 'f', 4, 64)
+	if totalPenaltyAccrued.IsPositive() {
+		c.DuePenalty = decimal.Format(decimal.ParseOrZero(c.DuePenalty).Add(totalPenaltyAccrued))
 		c.UpdatedAt = now
 
 		// Ledger entry for penalty accrual
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypePenaltyAccrual, strconv.FormatFloat(totalPenaltyAccrued, 'f', 4, 64), c.CurrencyCode, description))
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypePenaltyAccrual, decimal.Format(totalPenaltyAccrued), c.CurrencyCode, description))
 	}
 	return transactions
 }
 
+// componentTotals sums the due and paid amounts of bills.
+type componentTotals struct {
+	duePrincipal, dueInterest, dueFee, duePenalty     decimal.Money
+	paidPrincipal, paidInterest, paidFee, paidPenalty decimal.Money
+}
+
+func (t *componentTotals) add(dp, di, df, dpe, pp, pi, pf, ppe string) {
+	t.duePrincipal = t.duePrincipal.Add(decimal.ParseOrZero(dp))
+	t.dueInterest = t.dueInterest.Add(decimal.ParseOrZero(di))
+	t.dueFee = t.dueFee.Add(decimal.ParseOrZero(df))
+	t.duePenalty = t.duePenalty.Add(decimal.ParseOrZero(dpe))
+	t.paidPrincipal = t.paidPrincipal.Add(decimal.ParseOrZero(pp))
+	t.paidInterest = t.paidInterest.Add(decimal.ParseOrZero(pi))
+	t.paidFee = t.paidFee.Add(decimal.ParseOrZero(pf))
+	t.paidPenalty = t.paidPenalty.Add(decimal.ParseOrZero(ppe))
+}
+
+func (c *CreditAccount) setTotals(t componentTotals) {
+	c.DuePrincipal, c.DueInterest = decimal.Format(t.duePrincipal), decimal.Format(t.dueInterest)
+	c.DueFee, c.DuePenalty = decimal.Format(t.dueFee), decimal.Format(t.duePenalty)
+	c.PaidPrincipal, c.PaidInterest = decimal.Format(t.paidPrincipal), decimal.Format(t.paidInterest)
+	c.PaidFee, c.PaidPenalty = decimal.Format(t.paidFee), decimal.Format(t.paidPenalty)
+}
+
 // UpdateDueAmounts reconciles total due amounts from all schedules
 func (c *CreditAccount) UpdateDueAmounts(schedules []entity.InstallmentSchedule) {
-	var totalDuePrincipal, totalDueInterest, totalDueFee, totalDuePenalty float64
-	var totalPaidPrincipal, totalPaidInterest, totalPaidFee, totalPaidPenalty float64
-
+	var t componentTotals
 	for _, s := range schedules {
-		dp, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-		di, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
-		df, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
-		dpe, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-
-		pp, _ := strconv.ParseFloat(s.PaidPrincipalAmt, 64)
-		pi, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
-		pf, _ := strconv.ParseFloat(s.PaidFeeAmt, 64)
-		ppe, _ := strconv.ParseFloat(s.PaidPenaltyAmt, 64)
-
-		totalDuePrincipal += dp
-		totalDueInterest += di
-		totalDueFee += df
-		totalDuePenalty += dpe
-
-		totalPaidPrincipal += pp
-		totalPaidInterest += pi
-		totalPaidFee += pf
-		totalPaidPenalty += ppe
+		t.add(s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt, s.PaidPrincipalAmt, s.PaidInterestAmt, s.PaidFeeAmt, s.PaidPenaltyAmt)
 	}
-
-	c.DuePrincipal = strconv.FormatFloat(totalDuePrincipal, 'f', 4, 64)
-	c.DueInterest = strconv.FormatFloat(totalDueInterest, 'f', 4, 64)
-	c.DueFee = strconv.FormatFloat(totalDueFee, 'f', 4, 64)
-	c.DuePenalty = strconv.FormatFloat(totalDuePenalty, 'f', 4, 64)
-
-	c.PaidPrincipal = strconv.FormatFloat(totalPaidPrincipal, 'f', 4, 64)
-	c.PaidInterest = strconv.FormatFloat(totalPaidInterest, 'f', 4, 64)
-	c.PaidFee = strconv.FormatFloat(totalPaidFee, 'f', 4, 64)
-	c.PaidPenalty = strconv.FormatFloat(totalPaidPenalty, 'f', 4, 64)
+	c.setTotals(t)
 }
 
 // ---------------------------------------------------------
@@ -739,36 +686,32 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 		return nil
 	}
 
-	totalPrincipal := 0.0
-	totalInterest := 0.0
-	totalFees := 0.0
-	totalPenalties := 0.0
-	totalPayments := 0.0
+	totalPrincipal, totalInterest, totalFees, totalPenalties, totalPayments := decimal.Zero(), decimal.Zero(), decimal.Zero(), decimal.Zero(), decimal.Zero()
 
 	// Aggregate unbilled transactions
 	for _, txn := range unbilledTxns {
-		amt, _ := strconv.ParseFloat(txn.Amount, 64)
+		amt := decimal.ParseOrZero(txn.Amount)
 		if txn.EntryType == valueobject.EntryTypeDebit {
 			switch txn.TransactionType {
 			case valueobject.TransactionTypeDisbursement:
-				totalPrincipal += amt
+				totalPrincipal = totalPrincipal.Add(amt)
 			case valueobject.TransactionTypeFeeCharge:
-				totalFees += amt
+				totalFees = totalFees.Add(amt)
 			case valueobject.TransactionTypeInterestAccrual:
-				totalInterest += amt
+				totalInterest = totalInterest.Add(amt)
 			case valueobject.TransactionTypePenaltyAccrual:
-				totalPenalties += amt
+				totalPenalties = totalPenalties.Add(amt)
 			}
 		} else { // Credit
-			totalPayments += amt
+			totalPayments = totalPayments.Add(amt)
 		}
 	}
 
-	principalStr := strconv.FormatFloat(totalPrincipal, 'f', 4, 64)
-	interestStr := strconv.FormatFloat(totalInterest, 'f', 4, 64)
-	feesStr := strconv.FormatFloat(totalFees, 'f', 4, 64)
-	penaltiesStr := strconv.FormatFloat(totalPenalties, 'f', 4, 64)
-	paymentsStr := strconv.FormatFloat(totalPayments, 'f', 4, 64)
+	principalStr := decimal.Format(totalPrincipal)
+	interestStr := decimal.Format(totalInterest)
+	feesStr := decimal.Format(totalFees)
+	penaltiesStr := decimal.Format(totalPenalties)
+	paymentsStr := decimal.Format(totalPayments)
 
 	// Due date is driven by the product's statement_due_days config (default 15 if not set).
 	dueDays := c.StatementDueDays
@@ -777,10 +720,7 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 	}
 	dueDate := now.AddDate(0, 0, dueDays)
 
-	totalDue := totalPrincipal + totalInterest + totalFees + totalPenalties - totalPayments
-	if totalDue < 0 {
-		totalDue = 0
-	}
+	totalDue := decimal.NonNegative(decimal.Sum(totalPrincipal, totalInterest, totalFees, totalPenalties).Sub(totalPayments))
 
 	statement := &entity.BillingStatement{
 		ID:                ulid.Make().String(),
@@ -795,8 +735,8 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 		TotalFees:         feesStr,
 		TotalInterest:     interestStr,
 		TotalPenalties:    penaltiesStr,
-		ClosingBalance:    strconv.FormatFloat(totalDue, 'f', 4, 64),
-		MinimumPaymentDue: strconv.FormatFloat(totalDue*0.1, 'f', 4, 64), // e.g. 10%
+		ClosingBalance:    decimal.Format(totalDue),
+		MinimumPaymentDue: decimal.Format(totalDue.Mul(minimumPaymentShare)), // fixed 10%, see F-42
 		DuePrincipalAmt:   principalStr,
 		DueInterestAmt:    interestStr,
 		DueFeeAmt:         feesStr,
@@ -862,28 +802,21 @@ func (c *CreditAccount) AccrueInterestStatement(statements []entity.BillingState
 		return transactions
 	}
 
-	rate, _ := strconv.ParseFloat(c.InterestRate, 64)
-	if rate <= 0 {
+	rate := decimal.ParseOrZero(c.InterestRate)
+	if !rate.IsPositive() {
 		return transactions
 	}
 
-	daysInYear := service.ResolveDaysInYear(c.DaysInYear, now)
+	daysInYear := service.DaysInYear(c.DaysInYear, now)
 
 	lastDate := c.CreatedAt
 	if c.LastInterestAppliedDate != nil {
 		lastDate = *c.LastInterestAppliedDate
 	}
 
-	principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	calc := service.ComputeDailyInterest(
-		principal,
-		rate,
-		daysInYear,
-		lastDate,
-		now,
-	)
+	calc := service.ComputeDailyInterest(decimal.ParseOrZero(c.EodBalancePrincipal), rate, daysInYear, lastDate, now)
 	interestAccrued := calc.Amount
-	if interestAccrued <= 0 {
+	if !interestAccrued.IsPositive() {
 		return transactions
 	}
 
@@ -892,38 +825,31 @@ func (c *CreditAccount) AccrueInterestStatement(statements []entity.BillingState
 		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
 		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
 	)
-	if interestAccrued > 0 {
-		if cap.IsCapped() {
-			return transactions // Already capped
-		}
-		interestAccrued = cap.ApplyCap(interestAccrued)
+	if cap.IsCapped() {
+		return transactions // Already capped
+	}
+	interestAccrued = cap.ApplyCap(interestAccrued)
+	if !interestAccrued.IsPositive() {
+		return transactions
+	}
 
-		if interestAccrued > 0 {
-			// Distribute to the latest UNPAID statement if any
-			if len(statements) > 0 {
-				for i := len(statements) - 1; i >= 0; i-- {
-					stmt := &statements[i]
-					if stmt.State != valueobject.StatementStatePaid {
-						dueInt, _ := strconv.ParseFloat(stmt.DueInterestAmt, 64)
-						stmt.DueInterestAmt = strconv.FormatFloat(dueInt+interestAccrued, 'f', 4, 64)
-						totInt, _ := strconv.ParseFloat(stmt.TotalInterest, 64)
-						stmt.TotalInterest = strconv.FormatFloat(totInt+interestAccrued, 'f', 4, 64)
-						stmt.UpdatedAt = now
-						break
-					}
-				}
-			}
-
-			currentDueInterest, _ := strconv.ParseFloat(c.DueInterest, 64)
-			c.DueInterest = strconv.FormatFloat(currentDueInterest+interestAccrued, 'f', 4, 64)
-			c.LastInterestAppliedDate = &now
-			c.UpdatedAt = now
-
-			txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(interestAccrued, 'f', 4, 64), c.CurrencyCode, description)
-			transactions = append(transactions, *txn)
+	// Distribute to the latest UNPAID statement if any
+	for i := len(statements) - 1; i >= 0; i-- {
+		stmt := &statements[i]
+		if stmt.State != valueobject.StatementStatePaid && stmt.State != valueobject.StatementStateWrittenOff {
+			stmt.DueInterestAmt = decimal.Format(decimal.ParseOrZero(stmt.DueInterestAmt).Add(interestAccrued))
+			stmt.TotalInterest = decimal.Format(decimal.ParseOrZero(stmt.TotalInterest).Add(interestAccrued))
+			stmt.UpdatedAt = now
+			break
 		}
 	}
-	return transactions
+
+	c.DueInterest = decimal.Format(decimal.ParseOrZero(c.DueInterest).Add(interestAccrued))
+	c.LastInterestAppliedDate = &now
+	c.UpdatedAt = now
+
+	txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, decimal.Format(interestAccrued), c.CurrencyCode, description)
+	return append(transactions, *txn)
 }
 
 // AccruePenaltyStatement accrues penalties based on the total overdue principal across all statements.
@@ -934,8 +860,8 @@ func (c *CreditAccount) AccruePenaltyStatement(statements []entity.BillingStatem
 	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
 		return transactions
 	}
-	penaltyRate, _ := strconv.ParseFloat(c.PenaltyRate, 64)
-	if penaltyRate <= 0 {
+	penaltyRate := decimal.ParseOrZero(c.PenaltyRate)
+	if !penaltyRate.IsPositive() {
 		return transactions
 	}
 
@@ -956,7 +882,7 @@ func (c *CreditAccount) AccruePenaltyStatement(statements []entity.BillingStatem
 	if cap.IsCapped() {
 		return transactions // Already capped
 	}
-	totalPenaltyAccrued := 0.0
+	totalPenaltyAccrued := decimal.Zero()
 
 	for i := range statements {
 		stmt := &statements[i]
@@ -964,31 +890,27 @@ func (c *CreditAccount) AccruePenaltyStatement(statements []entity.BillingStatem
 			continue
 		}
 
-		duePrincipal, _ := strconv.ParseFloat(stmt.DuePrincipalAmt, 64)
-		if duePrincipal > 0 {
-			headroom := cap.CapHeadroom() - totalPenaltyAccrued
-			penaltyAmt := service.ComputePenaltyForPrincipal(duePrincipal, penaltyRate, headroom)
+		duePrincipal := decimal.ParseOrZero(stmt.DuePrincipalAmt)
+		if !duePrincipal.IsPositive() {
+			continue
+		}
+		penaltyAmt := service.ComputePenaltyForPrincipal(duePrincipal, penaltyRate, cap.CapHeadroom().Sub(totalPenaltyAccrued))
+		if penaltyAmt.IsPositive() {
+			totalPenaltyAccrued = totalPenaltyAccrued.Add(penaltyAmt)
 
-			if penaltyAmt > 0 {
-				totalPenaltyAccrued += penaltyAmt
-
-				// Update statement snapshot for reporting
-				currentDuePenalty, _ := strconv.ParseFloat(stmt.DuePenaltyAmt, 64)
-				stmt.DuePenaltyAmt = strconv.FormatFloat(currentDuePenalty+penaltyAmt, 'f', 4, 64)
-				totalPenalties, _ := strconv.ParseFloat(stmt.TotalPenalties, 64)
-				stmt.TotalPenalties = strconv.FormatFloat(totalPenalties+penaltyAmt, 'f', 4, 64)
-				stmt.LastPenaltyAppliedDate = &now
-			}
+			// Update statement snapshot for reporting
+			stmt.DuePenaltyAmt = decimal.Format(decimal.ParseOrZero(stmt.DuePenaltyAmt).Add(penaltyAmt))
+			stmt.TotalPenalties = decimal.Format(decimal.ParseOrZero(stmt.TotalPenalties).Add(penaltyAmt))
+			stmt.LastPenaltyAppliedDate = &now
 		}
 	}
 
-	if totalPenaltyAccrued > 0 {
-		currentDuePenalty, _ := strconv.ParseFloat(c.DuePenalty, 64)
-		c.DuePenalty = strconv.FormatFloat(currentDuePenalty+totalPenaltyAccrued, 'f', 4, 64)
+	if totalPenaltyAccrued.IsPositive() {
+		c.DuePenalty = decimal.Format(decimal.ParseOrZero(c.DuePenalty).Add(totalPenaltyAccrued))
 		c.LastPenaltyAppliedDate = &now
 		c.UpdatedAt = now
 
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypePenaltyAccrual, strconv.FormatFloat(totalPenaltyAccrued, 'f', 4, 64), c.CurrencyCode, description))
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypePenaltyAccrual, decimal.Format(totalPenaltyAccrued), c.CurrencyCode, description))
 	}
 
 	return transactions
@@ -996,132 +918,77 @@ func (c *CreditAccount) AccruePenaltyStatement(statements []entity.BillingStatem
 
 // UpdateDueAmountsStatement reconciles total due amounts from all statements
 func (c *CreditAccount) UpdateDueAmountsStatement(statements []entity.BillingStatement) {
-	var totalDuePrincipal, totalDueInterest, totalDueFee, totalDuePenalty float64
-	var totalPaidPrincipal, totalPaidInterest, totalPaidFee, totalPaidPenalty float64
-
+	var t componentTotals
 	for _, s := range statements {
 		if s.State == valueobject.StatementStateUnbilled {
 			continue
 		}
-
-		dp, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-		di, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
-		df, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
-		dpe, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-
-		pp, _ := strconv.ParseFloat(s.PaidPrincipalAmt, 64)
-		pi, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
-		pf, _ := strconv.ParseFloat(s.PaidFeeAmt, 64)
-		ppe, _ := strconv.ParseFloat(s.PaidPenaltyAmt, 64)
-
-		totalDuePrincipal += dp
-		totalDueInterest += di
-		totalDueFee += df
-		totalDuePenalty += dpe
-
-		totalPaidPrincipal += pp
-		totalPaidInterest += pi
-		totalPaidFee += pf
-		totalPaidPenalty += ppe
+		t.add(s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt, s.PaidPrincipalAmt, s.PaidInterestAmt, s.PaidFeeAmt, s.PaidPenaltyAmt)
 	}
-
-	c.DuePrincipal = strconv.FormatFloat(totalDuePrincipal, 'f', 4, 64)
-	c.DueInterest = strconv.FormatFloat(totalDueInterest, 'f', 4, 64)
-	c.DueFee = strconv.FormatFloat(totalDueFee, 'f', 4, 64)
-	c.DuePenalty = strconv.FormatFloat(totalDuePenalty, 'f', 4, 64)
-
-	c.PaidPrincipal = strconv.FormatFloat(totalPaidPrincipal, 'f', 4, 64)
-	c.PaidInterest = strconv.FormatFloat(totalPaidInterest, 'f', 4, 64)
-	c.PaidFee = strconv.FormatFloat(totalPaidFee, 'f', 4, 64)
-	c.PaidPenalty = strconv.FormatFloat(totalPaidPenalty, 'f', 4, 64)
+	c.setTotals(t)
 }
 
 // ProcessStatementPayment allocates paymentAmt to billing statements in
 // the order defined by RepaymentAllocationOrder.
 // Returns the unallocated remainder and the ledger transactions generated.
-func (c *CreditAccount) ProcessStatementPayment(statements []entity.BillingStatement, paymentAmt float64, author string, description string) (float64, []entity.CreditTransaction) {
-	remaining := paymentAmt
+func (c *CreditAccount) ProcessStatementPayment(statements []entity.BillingStatement, paymentAmt decimal.Money, author string, description string) (decimal.Money, []entity.CreditTransaction) {
+	remaining := decimal.Round4(paymentAmt)
 	order := service.ParseAllocationOrder(c.RepaymentAllocationOrder)
 
 	var transactions []entity.CreditTransaction
-	var totalPrincipalAlloc, totalIntAlloc, totalFeeAlloc, totalPenAlloc float64
+	totalPrincipalAlloc := decimal.Zero()
 
 	for i := range statements {
-		if remaining <= 0 {
+		if !remaining.IsPositive() {
 			break
 		}
 		stmt := &statements[i]
-		if stmt.State == valueobject.StatementStatePaid || stmt.State == valueobject.StatementStateUnbilled {
+		if stmt.State == valueobject.StatementStatePaid || stmt.State == valueobject.StatementStateUnbilled || stmt.State == valueobject.StatementStateWrittenOff {
 			continue
 		}
 
-		duePrincipal, _ := strconv.ParseFloat(stmt.DuePrincipalAmt, 64)
-		dueInterest, _ := strconv.ParseFloat(stmt.DueInterestAmt, 64)
-		dueFee, _ := strconv.ParseFloat(stmt.DueFeeAmt, 64)
-		duePenalty, _ := strconv.ParseFloat(stmt.DuePenaltyAmt, 64)
-
 		alloc := service.AllocateComponents(remaining, service.DueAmounts{
-			Principal: duePrincipal,
-			Interest:  dueInterest,
-			Fee:       dueFee,
-			Penalty:   duePenalty,
+			Principal: decimal.ParseOrZero(stmt.DuePrincipalAmt),
+			Interest:  decimal.ParseOrZero(stmt.DueInterestAmt),
+			Fee:       decimal.ParseOrZero(stmt.DueFeeAmt),
+			Penalty:   decimal.ParseOrZero(stmt.DuePenaltyAmt),
 		}, order)
 		remaining = alloc.Remaining
 
 		// Apply allocations to the statement fields
-		if alloc.Penalty > 0 {
-			paid, _ := strconv.ParseFloat(stmt.PaidPenaltyAmt, 64)
-			stmt.PaidPenaltyAmt = strconv.FormatFloat(paid+alloc.Penalty, 'f', 4, 64)
-			stmt.DuePenaltyAmt = strconv.FormatFloat(duePenalty-alloc.Penalty, 'f', 4, 64)
-			totalPenAlloc += alloc.Penalty
-		}
-		if alloc.Fee > 0 {
-			paid, _ := strconv.ParseFloat(stmt.PaidFeeAmt, 64)
-			stmt.PaidFeeAmt = strconv.FormatFloat(paid+alloc.Fee, 'f', 4, 64)
-			stmt.DueFeeAmt = strconv.FormatFloat(dueFee-alloc.Fee, 'f', 4, 64)
-			totalFeeAlloc += alloc.Fee
-		}
-		if alloc.Interest > 0 {
-			paid, _ := strconv.ParseFloat(stmt.PaidInterestAmt, 64)
-			stmt.PaidInterestAmt = strconv.FormatFloat(paid+alloc.Interest, 'f', 4, 64)
-			stmt.DueInterestAmt = strconv.FormatFloat(dueInterest-alloc.Interest, 'f', 4, 64)
-			totalIntAlloc += alloc.Interest
-		}
-		if alloc.Principal > 0 {
-			paid, _ := strconv.ParseFloat(stmt.PaidPrincipalAmt, 64)
-			stmt.PaidPrincipalAmt = strconv.FormatFloat(paid+alloc.Principal, 'f', 4, 64)
-			stmt.DuePrincipalAmt = strconv.FormatFloat(duePrincipal-alloc.Principal, 'f', 4, 64)
-			totalPrincipalAlloc += alloc.Principal
-		}
+		moveToPaid(&stmt.PaidPenaltyAmt, &stmt.DuePenaltyAmt, alloc.Penalty)
+		moveToPaid(&stmt.PaidFeeAmt, &stmt.DueFeeAmt, alloc.Fee)
+		moveToPaid(&stmt.PaidInterestAmt, &stmt.DueInterestAmt, alloc.Interest)
+		moveToPaid(&stmt.PaidPrincipalAmt, &stmt.DuePrincipalAmt, alloc.Principal)
+		totalPrincipalAlloc = totalPrincipalAlloc.Add(alloc.Principal)
 
 		// One transaction per component per statement, each linked to the statement, so a
 		// reversal can unwind this payment statement by statement.
 		statementID := stmt.ID
-		repayment := func(txnType valueobject.TransactionType, amount float64) entity.CreditTransaction {
-			txn := *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, txnType, strconv.FormatFloat(amount, 'f', 4, 64), c.CurrencyCode, description)
+		repayment := func(txnType valueobject.TransactionType, amount decimal.Money) entity.CreditTransaction {
+			txn := *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, txnType, decimal.Format(amount), c.CurrencyCode, description)
 			txn.StatementID = &statementID
 			return txn
 		}
-		if alloc.Penalty > 0 {
+		if alloc.Penalty.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPenalty, alloc.Penalty))
 		}
-		if alloc.Fee > 0 {
+		if alloc.Fee.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentFee, alloc.Fee))
 		}
-		if alloc.Interest > 0 {
+		if alloc.Interest.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentInterest, alloc.Interest))
 		}
-		if alloc.Principal > 0 {
+		if alloc.Principal.IsPositive() {
 			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPrincipal, alloc.Principal))
 		}
 
 		// Update statement totals
-		totalPaid, _ := strconv.ParseFloat(stmt.TotalPayments, 64)
-		stmt.TotalPayments = strconv.FormatFloat(totalPaid+alloc.Total(), 'f', 4, 64)
+		stmt.TotalPayments = decimal.Format(decimal.ParseOrZero(stmt.TotalPayments).Add(alloc.Total()))
 
 		// Transition statement state
-		remainingDue := (duePrincipal - alloc.Principal) + (dueInterest - alloc.Interest) + (dueFee - alloc.Fee) + (duePenalty - alloc.Penalty)
-		if remainingDue <= 0.0001 {
+		remainingDue := decimal.Sum(decimal.ParseOrZero(stmt.DuePrincipalAmt), decimal.ParseOrZero(stmt.DueInterestAmt), decimal.ParseOrZero(stmt.DueFeeAmt), decimal.ParseOrZero(stmt.DuePenaltyAmt))
+		if remainingDue.LessThanOrEqual(billSettledTolerance) {
 			stmt.State = valueobject.StatementStatePaid
 		} else if stmt.State == valueobject.StatementStateIssued || stmt.State == valueobject.StatementStateOverdue {
 			stmt.State = valueobject.StatementStatePartiallyPaid
@@ -1129,7 +996,7 @@ func (c *CreditAccount) ProcessStatementPayment(statements []entity.BillingState
 		stmt.UpdatedAt = time.Now()
 	}
 
-	if totalPrincipalAlloc > 0 {
+	if totalPrincipalAlloc.IsPositive() {
 		c.reducePrincipalBalance(totalPrincipalAlloc)
 	}
 
@@ -1157,44 +1024,27 @@ func (c *CreditAccount) ReverseInstallmentPayment(schedules []entity.Installment
 		if targetSched == nil {
 			continue
 		}
-		amt, _ := strconv.ParseFloat(txn.Amount, 64)
+		amt := decimal.ParseOrZero(txn.Amount)
+		z := decimal.Zero()
 
 		switch txn.TransactionType {
 		case valueobject.TransactionTypeRepaymentPrincipal:
-			targetSched.UnwindAllocation(amt, 0, 0, 0)
-			c.UnwindAllocation(amt, 0, 0, 0)
-			eodBal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-			c.EodBalancePrincipal = strconv.FormatFloat(eodBal+amt, 'f', 4, 64)
+			targetSched.UnwindAllocation(amt, z, z, z)
+			c.UnwindAllocation(amt, z, z, z)
+			c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Add(amt))
 		case valueobject.TransactionTypeRepaymentInterest:
-			targetSched.UnwindAllocation(0, amt, 0, 0)
-			c.UnwindAllocation(0, amt, 0, 0)
+			targetSched.UnwindAllocation(z, amt, z, z)
+			c.UnwindAllocation(z, amt, z, z)
 		case valueobject.TransactionTypeRepaymentFee:
-			targetSched.UnwindAllocation(0, 0, amt, 0)
-			c.UnwindAllocation(0, 0, amt, 0)
+			targetSched.UnwindAllocation(z, z, amt, z)
+			c.UnwindAllocation(z, z, amt, z)
 		case valueobject.TransactionTypeRepaymentPenalty:
-			targetSched.UnwindAllocation(0, 0, 0, amt)
-			c.UnwindAllocation(0, 0, 0, amt)
+			targetSched.UnwindAllocation(z, z, z, amt)
+			c.UnwindAllocation(z, z, z, amt)
 		}
 	}
 
-	// Unwind overpayment if any
-	for _, txn := range reversedTxns {
-		if txn.TransactionType == valueobject.TransactionTypeOverpayment {
-			amt, _ := strconv.ParseFloat(txn.Amount, 64)
-			if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
-				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
-			} else {
-				// ADVANCE_PAYMENT, and the default applied by ProcessOverpayment.
-				advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
-				newAdvBal := advBal - amt
-				if newAdvBal < 0 {
-					newAdvBal = 0
-				}
-				c.AdvancePaymentBalance = strconv.FormatFloat(newAdvBal, 'f', 4, 64)
-			}
-		}
-	}
+	c.unwindOverpayments(reversedTxns)
 
 	c.UpdateDueAmounts(schedules)
 	c.UpdatedAt = time.Now()
@@ -1216,47 +1066,46 @@ func (c *CreditAccount) ReverseStatementPayment(statements []entity.BillingState
 		if targetStmt == nil {
 			continue
 		}
-		amt, _ := strconv.ParseFloat(txn.Amount, 64)
+		amt := decimal.ParseOrZero(txn.Amount)
+		z := decimal.Zero()
 
 		switch txn.TransactionType {
 		case valueobject.TransactionTypeRepaymentPrincipal:
-			targetStmt.UnwindAllocation(amt, 0, 0, 0)
-			c.UnwindAllocation(amt, 0, 0, 0)
-			eodBal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-			c.EodBalancePrincipal = strconv.FormatFloat(eodBal+amt, 'f', 4, 64)
+			targetStmt.UnwindAllocation(amt, z, z, z)
+			c.UnwindAllocation(amt, z, z, z)
+			c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Add(amt))
 		case valueobject.TransactionTypeRepaymentInterest:
-			targetStmt.UnwindAllocation(0, amt, 0, 0)
-			c.UnwindAllocation(0, amt, 0, 0)
+			targetStmt.UnwindAllocation(z, amt, z, z)
+			c.UnwindAllocation(z, amt, z, z)
 		case valueobject.TransactionTypeRepaymentFee:
-			targetStmt.UnwindAllocation(0, 0, amt, 0)
-			c.UnwindAllocation(0, 0, amt, 0)
+			targetStmt.UnwindAllocation(z, z, amt, z)
+			c.UnwindAllocation(z, z, amt, z)
 		case valueobject.TransactionTypeRepaymentPenalty:
-			targetStmt.UnwindAllocation(0, 0, 0, amt)
-			c.UnwindAllocation(0, 0, 0, amt)
+			targetStmt.UnwindAllocation(z, z, z, amt)
+			c.UnwindAllocation(z, z, z, amt)
 		}
 	}
 
-	// Unwind overpayment if any
-	for _, txn := range reversedTxns {
-		if txn.TransactionType == valueobject.TransactionTypeOverpayment {
-			amt, _ := strconv.ParseFloat(txn.Amount, 64)
-			if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
-				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
-			} else {
-				// ADVANCE_PAYMENT, and the default applied by ProcessOverpayment.
-				advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
-				newAdvBal := advBal - amt
-				if newAdvBal < 0 {
-					newAdvBal = 0
-				}
-				c.AdvancePaymentBalance = strconv.FormatFloat(newAdvBal, 'f', 4, 64)
-			}
-		}
-	}
+	c.unwindOverpayments(reversedTxns)
 
 	c.UpdateDueAmountsStatement(statements)
 	c.UpdatedAt = time.Now()
+}
+
+// unwindOverpayments undoes the OVERPAYMENT transactions of a reversed payment.
+func (c *CreditAccount) unwindOverpayments(reversedTxns []entity.CreditTransaction) {
+	for _, txn := range reversedTxns {
+		if txn.TransactionType != valueobject.TransactionTypeOverpayment {
+			continue
+		}
+		amt := decimal.ParseOrZero(txn.Amount)
+		if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+			c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Add(amt))
+		} else {
+			// ADVANCE_PAYMENT, and the default applied by ProcessOverpayment.
+			c.AdvancePaymentBalance = decimal.Format(decimal.NonNegative(decimal.ParseOrZero(c.AdvancePaymentBalance).Sub(amt)))
+		}
+	}
 }
 
 // CheckForDefault checks if the account's DPD exceeds the threshold and marks it as DEFAULT
@@ -1291,7 +1140,7 @@ func (c *CreditAccount) CheckForDefault(now time.Time) bool {
 //
 // When it applies, everything outstanding is written off as in WriteOff, and the returned
 // transactions must be saved and journaled.
-func (c *CreditAccount) CheckForWriteOff(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest float64, now time.Time) ([]entity.CreditTransaction, bool) {
+func (c *CreditAccount) CheckForWriteOff(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest decimal.Money, now time.Time) ([]entity.CreditTransaction, bool) {
 	if !CanWriteOffAutomatic(c.State, c.DaysInArrears, c.DefaultDPDThreshold) {
 		return nil, false
 	}
@@ -1308,22 +1157,22 @@ func (c *CreditAccount) CheckForWriteOff(schedules []entity.InstallmentSchedule,
 //
 // Unpaid schedules and statements are zeroed and marked WRITTEN_OFF; the account's due amounts
 // and principal balance become 0.
-func (c *CreditAccount) writeOffOutstanding(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest float64, now time.Time, description string) []entity.CreditTransaction {
+func (c *CreditAccount) writeOffOutstanding(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest decimal.Money, now time.Time, description string) []entity.CreditTransaction {
 	if c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) && len(schedules) > 0 {
 		c.UpdateDueAmounts(schedules)
 	}
 
-	principal := roundMoney(parseMoney(c.EodBalancePrincipal))
-	interest := roundMoney(recognizedInterest - parseMoney(c.PaidInterest))
-	penalty := roundMoney(parseMoney(c.DuePenalty))
-	fee := roundMoney(parseMoney(c.DueFee))
+	principal := decimal.Round4(decimal.ParseOrZero(c.EodBalancePrincipal))
+	interest := decimal.Round4(recognizedInterest.Sub(decimal.ParseOrZero(c.PaidInterest)))
+	penalty := decimal.Round4(decimal.ParseOrZero(c.DuePenalty))
+	fee := decimal.Round4(decimal.ParseOrZero(c.DueFee))
 
 	var txns []entity.CreditTransaction
-	add := func(typ valueobject.TransactionType, amount float64) string {
-		if amount <= 0 {
+	add := func(typ valueobject.TransactionType, amount decimal.Money) string {
+		if !amount.IsPositive() {
 			return decimalZero
 		}
-		s := strconv.FormatFloat(amount, 'f', 4, 64)
+		s := decimal.Format(amount)
 		txns = append(txns, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, typ, s, c.CurrencyCode, description))
 		return s
 	}
@@ -1359,12 +1208,6 @@ func (c *CreditAccount) writeOffOutstanding(schedules []entity.InstallmentSchedu
 	c.RaiseEvent(event.NewAccountWrittenOff(c.ID, c.CompanyID, c.DaysPastDue, principalStr, interestStr, penaltyStr, feeStr, now))
 	c.RaiseEvent(event.NewAccountClosed(c.ID, c.CompanyID, now, closureReasonWrittenOff, c.PaidPrincipal, c.PaidInterest, c.PaidPenalty, c.PaidFee))
 	return txns
-}
-
-// parseMoney reads a stored money string; empty or invalid reads as 0.
-func parseMoney(s string) float64 {
-	v, _ := strconv.ParseFloat(s, 64)
-	return v
 }
 
 // Freeze suspends account activities (no penalty accrual).
@@ -1403,7 +1246,7 @@ func (c *CreditAccount) Unfreeze(now time.Time) error {
 // WriteOff writes off a defaulted account: every outstanding amount is cleared and the account is
 // closed (see writeOffOutstanding). recognizedInterest is the sum of the account's INTEREST_ACCRUAL
 // transactions. The returned transactions must be saved and journaled.
-func (c *CreditAccount) WriteOff(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest float64, now time.Time) ([]entity.CreditTransaction, error) {
+func (c *CreditAccount) WriteOff(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest decimal.Money, now time.Time) ([]entity.CreditTransaction, error) {
 	if err := CanWriteOffManual(c.State); err != nil {
 		return nil, err
 	}
@@ -1412,30 +1255,31 @@ func (c *CreditAccount) WriteOff(schedules []entity.InstallmentSchedule, stateme
 
 // AuthorizeDrawdown reserves part of the available limit and returns the authorization hold.
 // The hold is closed by exactly one SettleDrawdown call.
-func (c *CreditAccount) AuthorizeDrawdown(amount float64) (*entity.Drawdown, error) {
+func (c *CreditAccount) AuthorizeDrawdown(amount decimal.Money) (*entity.Drawdown, error) {
 	if c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
 		return nil, ErrDrawdownNotSupported
 	}
 	if c.State != valueobject.AccountStateActive {
 		return nil, fmt.Errorf("account is not active")
 	}
-	if amount <= 0 {
+	amount = decimal.Round4(amount)
+	if !amount.IsPositive() {
 		return nil, fmt.Errorf("drawdown amount must be positive")
 	}
 
-	limit, _ := strconv.ParseFloat(c.CreditLimit, 64)
-	balance, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	reserved, _ := strconv.ParseFloat(c.ReservedAmount, 64)
+	limit := decimal.ParseOrZero(c.CreditLimit)
+	balance := decimal.ParseOrZero(c.EodBalancePrincipal)
+	reserved := decimal.ParseOrZero(c.ReservedAmount)
 
-	available := limit - balance - reserved
-	if amount > available {
-		return nil, fmt.Errorf("%w: available %.4f, requested %.4f", ErrInsufficientLimit, available, amount)
+	available := limit.Sub(balance).Sub(reserved)
+	if amount.GreaterThan(available) {
+		return nil, fmt.Errorf("%w: available %s, requested %s", ErrInsufficientLimit, decimal.Format(available), decimal.Format(amount))
 	}
 
-	c.ReservedAmount = strconv.FormatFloat(reserved+amount, 'f', 4, 64)
+	c.ReservedAmount = decimal.Format(reserved.Add(amount))
 	c.UpdatedAt = time.Now()
 
-	drawdown := entity.BuildDrawdown(c.CompanyID, c.ID, strconv.FormatFloat(amount, 'f', 4, 64))
+	drawdown := entity.BuildDrawdown(c.CompanyID, c.ID, decimal.Format(amount))
 	c.RaiseEvent(event.NewDrawdownAuthorized(drawdown.ID, c.ID, c.CompanyID, amount, c.CurrencyCode))
 
 	return drawdown, nil
@@ -1444,7 +1288,7 @@ func (c *CreditAccount) AuthorizeDrawdown(amount float64) (*entity.Drawdown, err
 // SettleDrawdown closes an authorization hold and books the amount actually charged.
 // The drawdown must belong to this account and still be AUTHORIZED, and the amount may not
 // exceed what was authorized. The whole hold is released, so settling for less frees the rest.
-func (c *CreditAccount) SettleDrawdown(drawdown *entity.Drawdown, amount float64) (*entity.CreditTransaction, error) {
+func (c *CreditAccount) SettleDrawdown(drawdown *entity.Drawdown, amount decimal.Money) (*entity.CreditTransaction, error) {
 	if drawdown == nil || drawdown.AccountID != c.ID || drawdown.CompanyID != c.CompanyID {
 		return nil, ErrDrawdownNotFound
 	}
@@ -1454,31 +1298,23 @@ func (c *CreditAccount) SettleDrawdown(drawdown *entity.Drawdown, amount float64
 	if drawdown.Status != valueobject.DrawdownStatusAuthorized {
 		return nil, fmt.Errorf("%w: current status %s", ErrDrawdownNotAuthorized, drawdown.Status)
 	}
-	if amount <= 0 {
+	amount = decimal.Round4(amount)
+	if !amount.IsPositive() {
 		return nil, fmt.Errorf("settlement amount must be positive")
 	}
-	authorized, _ := strconv.ParseFloat(drawdown.Amount, 64)
-	if amount > authorized+0.00005 {
-		return nil, fmt.Errorf("%w: settling %.4f against an authorization of %.4f", ErrDrawdownAmountExceeded, amount, authorized)
+	authorized := decimal.ParseOrZero(drawdown.Amount)
+	if amount.GreaterThan(authorized) {
+		return nil, fmt.Errorf("%w: settling %s against an authorization of %s", ErrDrawdownAmountExceeded, decimal.Format(amount), decimal.Format(authorized))
 	}
 
-	reserved, _ := strconv.ParseFloat(c.ReservedAmount, 64)
-	balance, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-
-	newReserved := reserved - authorized
-	if newReserved < 0 {
-		newReserved = 0
-	}
-	c.ReservedAmount = strconv.FormatFloat(newReserved, 'f', 4, 64)
-	c.EodBalancePrincipal = strconv.FormatFloat(balance+amount, 'f', 4, 64)
-
-	orig, _ := strconv.ParseFloat(c.OriginalPrincipal, 64)
-	c.OriginalPrincipal = strconv.FormatFloat(orig+amount, 'f', 4, 64)
+	c.ReservedAmount = decimal.Format(decimal.NonNegative(decimal.ParseOrZero(c.ReservedAmount).Sub(authorized)))
+	c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Add(amount))
+	c.OriginalPrincipal = decimal.Format(decimal.ParseOrZero(c.OriginalPrincipal).Add(amount))
 
 	now := time.Now()
 	c.UpdatedAt = now
 
-	amtStr := strconv.FormatFloat(amount, 'f', 4, 64)
+	amtStr := decimal.Format(amount)
 	transaction := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeDisbursement, amtStr, c.CurrencyCode, txnDescDrawdown)
 	transaction.DrawdownID = &drawdown.ID
 
@@ -1502,7 +1338,7 @@ func (c *CreditAccount) SettleDrawdown(drawdown *entity.Drawdown, amount float64
 }
 
 // GenerateEarlySettlementQuote calculates outstanding amounts and waivers for early payoff
-func (c *CreditAccount) GenerateEarlySettlementQuote(schedules []entity.InstallmentSchedule, now time.Time) (principal, interest, fees, penalties, waiver, total float64) {
+func (c *CreditAccount) GenerateEarlySettlementQuote(schedules []entity.InstallmentSchedule, now time.Time) (principal, interest, fees, penalties, waiver, total decimal.Money) {
 	q := c.earlySettlementTerms(schedules, now)
 	return q.principal, q.interest, q.fees, q.penalties, q.waiver, q.total()
 }
@@ -1510,13 +1346,13 @@ func (c *CreditAccount) GenerateEarlySettlementQuote(schedules []entity.Installm
 // settlementTerms is what an early payoff costs today. owedInterest holds, per schedule index,
 // the interest charged for that installment.
 type settlementTerms struct {
-	principal, interest, fees, penalties, waiver float64
-	owedInterest                                 map[int]float64
-	paidInterest                                 float64
+	principal, interest, fees, penalties, waiver decimal.Money
+	owedInterest                                 map[int]decimal.Money
+	paidInterest                                 decimal.Money
 }
 
-func (q settlementTerms) total() float64 {
-	return roundMoney(q.principal + q.interest + q.fees + q.penalties)
+func (q settlementTerms) total() decimal.Money {
+	return decimal.Round4(decimal.Sum(q.principal, q.interest, q.fees, q.penalties))
 }
 
 // earlySettlementTerms prices an early payoff (F-16): the outstanding principal, unpaid fees and
@@ -1525,38 +1361,42 @@ func (q settlementTerms) total() float64 {
 // statements, so what is due there is already earned.
 func (c *CreditAccount) earlySettlementTerms(schedules []entity.InstallmentSchedule, now time.Time) settlementTerms {
 	q := settlementTerms{
-		principal:    roundMoney(parseMoney(c.EodBalancePrincipal)),
-		owedInterest: map[int]float64{},
+		principal:    decimal.Round4(decimal.ParseOrZero(c.EodBalancePrincipal)),
+		interest:     decimal.Zero(),
+		fees:         decimal.Zero(),
+		penalties:    decimal.Zero(),
+		waiver:       decimal.Zero(),
+		paidInterest: decimal.Zero(),
+		owedInterest: map[int]decimal.Money{},
 	}
 	if c.RepaymentStructure == string(valueobject.RepaymentStructureStatement) || len(schedules) == 0 {
-		q.interest = roundMoney(parseMoney(c.DueInterest))
-		q.fees = roundMoney(parseMoney(c.DueFee))
-		q.penalties = roundMoney(parseMoney(c.DuePenalty))
-		q.paidInterest = parseMoney(c.PaidInterest)
+		q.interest = decimal.Round4(decimal.ParseOrZero(c.DueInterest))
+		q.fees = decimal.Round4(decimal.ParseOrZero(c.DueFee))
+		q.penalties = decimal.Round4(decimal.ParseOrZero(c.DuePenalty))
+		q.paidInterest = decimal.ParseOrZero(c.PaidInterest)
 		return q
 	}
 	for i, s := range schedules {
-		q.paidInterest += parseMoney(s.PaidInterestAmt)
+		paid := decimal.ParseOrZero(s.PaidInterestAmt)
+		q.paidInterest = q.paidInterest.Add(paid)
 		if s.State == valueobject.ScheduleStatePaid || s.State == valueobject.ScheduleStateRestructured || s.State == valueobject.ScheduleStateWrittenOff {
 			continue
 		}
-		due := parseMoney(s.DueInterestAmt)
-		owed := roundMoney(math.Min(due, math.Max(0, service.EarnedScheduleInterest(s, now)-parseMoney(s.PaidInterestAmt))))
+		due := decimal.ParseOrZero(s.DueInterestAmt)
+		owed := decimal.Min(due, decimal.NonNegative(service.EarnedScheduleInterest(s, now).Sub(paid)))
 		q.owedInterest[i] = owed
-		q.interest += owed
-		q.waiver += due - owed
-		q.fees += parseMoney(s.DueFeeAmt)
-		q.penalties += parseMoney(s.DuePenaltyAmt)
+		q.interest = q.interest.Add(owed)
+		q.waiver = q.waiver.Add(due.Sub(owed))
+		q.fees = q.fees.Add(decimal.ParseOrZero(s.DueFeeAmt))
+		q.penalties = q.penalties.Add(decimal.ParseOrZero(s.DuePenaltyAmt))
 	}
-	q.interest, q.waiver = roundMoney(q.interest), roundMoney(q.waiver)
-	q.fees, q.penalties = roundMoney(q.fees), roundMoney(q.penalties)
 	return q
 }
 
 // ExecuteEarlySettlement settles the account for today's quote and closes it. recognizedInterest
 // is the sum of the account's INTEREST_ACCRUAL transactions: interest earned since the last EOD
 // run is recognised first, so the interest repaid is all booked as income.
-func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSchedule, now time.Time, recognizedInterest float64, author string) ([]entity.CreditTransaction, error) {
+func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSchedule, now time.Time, recognizedInterest decimal.Money, author string) ([]entity.CreditTransaction, error) {
 	if c.State != valueobject.AccountStateActive && c.State != valueobject.AccountStateInArrears {
 		return nil, fmt.Errorf("cannot early settle account in state %s", c.State)
 	}
@@ -1567,21 +1407,21 @@ func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSch
 	var transactions []entity.CreditTransaction
 	description := txnDescEarlySettlement
 
-	if catchUp := roundMoney(q.paidInterest + interestAmt - recognizedInterest); catchUp > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(catchUp, 'f', 4, 64), c.CurrencyCode, txnDescEarlyInterest))
+	if catchUp := decimal.Round4(q.paidInterest.Add(interestAmt).Sub(recognizedInterest)); catchUp.IsPositive() {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, decimal.Format(catchUp), c.CurrencyCode, txnDescEarlyInterest))
 	}
 
-	if principalAmt > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, strconv.FormatFloat(principalAmt, 'f', 4, 64), c.CurrencyCode, description))
+	if principalAmt.IsPositive() {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, decimal.Format(principalAmt), c.CurrencyCode, description))
 	}
-	if interestAmt > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentInterest, strconv.FormatFloat(interestAmt, 'f', 4, 64), c.CurrencyCode, description))
+	if interestAmt.IsPositive() {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentInterest, decimal.Format(interestAmt), c.CurrencyCode, description))
 	}
-	if feesAmt > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentFee, strconv.FormatFloat(feesAmt, 'f', 4, 64), c.CurrencyCode, description))
+	if feesAmt.IsPositive() {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentFee, decimal.Format(feesAmt), c.CurrencyCode, description))
 	}
-	if penaltiesAmt > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, strconv.FormatFloat(penaltiesAmt, 'f', 4, 64), c.CurrencyCode, description))
+	if penaltiesAmt.IsPositive() {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, decimal.Format(penaltiesAmt), c.CurrencyCode, description))
 	}
 
 	// Settle each open installment: its principal, fees, penalties and the interest charged for it
@@ -1593,7 +1433,7 @@ func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSch
 		if !open {
 			continue
 		}
-		s.RecordAllocation(parseMoney(s.DuePrincipalAmt), owed, parseMoney(s.DueFeeAmt), parseMoney(s.DuePenaltyAmt))
+		s.RecordAllocation(decimal.ParseOrZero(s.DuePrincipalAmt), owed, decimal.ParseOrZero(s.DueFeeAmt), decimal.ParseOrZero(s.DuePenaltyAmt))
 		s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt = decimalZero, decimalZero, decimalZero, decimalZero
 		s.State = valueobject.ScheduleStatePaid
 		repaid := now
@@ -1639,23 +1479,18 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 	oldInstallments := c.RepaymentNumberOfInstallments
 	oldSchedulesCount := len(schedules)
 
-	principalVal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	if principalVal <= 0 {
+	principalVal := decimal.Round4(decimal.ParseOrZero(c.EodBalancePrincipal))
+	if !principalVal.IsPositive() {
 		return nil, fmt.Errorf("cannot restructure: outstanding principal is 0")
 	}
 
 	// Handle restructure fee if provided
-	if restructureFee != "" {
-		feeVal, _ := strconv.ParseFloat(restructureFee, 64)
-		if feeVal > 0 {
-			if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingCapitalize) {
-				principalVal += feeVal
-				c.EodBalancePrincipal = strconv.FormatFloat(principalVal, 'f', 4, 64)
-			} else if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingSeparateBilling) {
-				dueFeeVal, _ := strconv.ParseFloat(c.DueFee, 64)
-				dueFeeVal += feeVal
-				c.DueFee = strconv.FormatFloat(dueFeeVal, 'f', 4, 64)
-			}
+	if feeVal := decimal.Round4(decimal.ParseOrZero(restructureFee)); feeVal.IsPositive() {
+		if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingCapitalize) {
+			principalVal = principalVal.Add(feeVal)
+			c.EodBalancePrincipal = decimal.Format(principalVal)
+		} else if c.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingSeparateBilling) {
+			c.DueFee = decimal.Format(decimal.ParseOrZero(c.DueFee).Add(feeVal))
 		}
 	}
 
@@ -1686,124 +1521,28 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 			}
 		}
 
-		var prevPMT float64
+		prevPMT := decimal.Zero()
 		if firstUnpaid != nil {
-			expPrin, _ := strconv.ParseFloat(firstUnpaid.ExpectedPrincipalAmt, 64)
-			expInt, _ := strconv.ParseFloat(firstUnpaid.ExpectedInterestAmt, 64)
-			prevPMT = expPrin + expInt
+			prevPMT = decimal.ParseOrZero(firstUnpaid.ExpectedPrincipalAmt).Add(decimal.ParseOrZero(firstUnpaid.ExpectedInterestAmt))
 		}
 
-		rateVal, _ := strconv.ParseFloat(newRate, 64)
-		daysInYear := service.ResolveDaysInYear(c.DaysInYear, now)
+		// Keep the previous installment amount; the last installment repays whatever is left.
+		// The period rate follows the repayment period unit (monthly by default).
+		periodRate := service.PeriodRate(decimal.ParseOrZero(newRate), c.RepaymentPeriodUnit, service.DaysInYear(c.DaysInYear, now))
 
-		periodRate := rateVal
-		if c.RepaymentPeriodUnit == string(valueobject.PeriodMonth) || c.RepaymentPeriodUnit == string(valueobject.PeriodMonths) {
-			periodRate = rateVal / 12.0
-		} else if c.RepaymentPeriodUnit == string(valueobject.PeriodWeek) || c.RepaymentPeriodUnit == string(valueobject.PeriodWeeks) {
-			periodRate = rateVal / 52.0
-		} else if c.RepaymentPeriodUnit == string(valueobject.PeriodDay) || c.RepaymentPeriodUnit == string(valueobject.PeriodDays) {
-			periodRate = rateVal / daysInYear
-		}
-
-		var expectedPrincipalArr, expectedInterestArr []float64
+		principals := make([]decimal.Money, newInstallments)
+		interests := make([]decimal.Money, newInstallments)
 		outstanding := principalVal
 		for i := 0; i < newInstallments; i++ {
-			var interestForPeriod, principalForPeriod float64
-			if i < newInstallments-1 && prevPMT > 0 {
-				interestForPeriod = outstanding * periodRate
-				principalForPeriod = prevPMT - interestForPeriod
-				if principalForPeriod > outstanding {
-					principalForPeriod = outstanding
-				}
-				if principalForPeriod < 0 {
-					principalForPeriod = 0
-				}
-				outstanding -= principalForPeriod
-			} else {
-				principalForPeriod = outstanding
-				interestForPeriod = outstanding * periodRate
-				outstanding = 0
+			interest := decimal.Round4(outstanding.Mul(periodRate))
+			part := outstanding
+			if i < newInstallments-1 && prevPMT.IsPositive() {
+				part = decimal.Min(decimal.NonNegative(prevPMT.Sub(interest)), outstanding)
 			}
-			expectedPrincipalArr = append(expectedPrincipalArr, principalForPeriod)
-			expectedInterestArr = append(expectedInterestArr, interestForPeriod)
+			principals[i], interests[i] = part, interest
+			outstanding = outstanding.Sub(part)
 		}
-
-		origStartDate := now
-		for i := 1; i <= newInstallments; i++ {
-			dueDate := now
-			if c.RepaymentPeriodUnit == string(valueobject.PeriodMonth) || c.RepaymentPeriodUnit == string(valueobject.PeriodMonths) || c.RepaymentPeriodUnit == "" {
-				targetYear := origStartDate.Year()
-				targetMonth := int(origStartDate.Month()) + i
-				for targetMonth > 12 {
-					targetMonth -= 12
-					targetYear++
-				}
-				for targetMonth < 1 {
-					targetMonth += 12
-					targetYear--
-				}
-				lastDay := time.Date(targetYear, time.Month(targetMonth+1), 0, 0, 0, 0, 0, origStartDate.Location()).Day()
-				day := origStartDate.Day()
-				if day > lastDay {
-					day = lastDay
-				}
-				dueDate = time.Date(targetYear, time.Month(targetMonth), day, origStartDate.Hour(), origStartDate.Minute(), origStartDate.Second(), origStartDate.Nanosecond(), origStartDate.Location())
-			} else if c.RepaymentPeriodUnit == string(valueobject.PeriodWeek) || c.RepaymentPeriodUnit == string(valueobject.PeriodWeeks) {
-				dueDate = origStartDate.AddDate(0, 0, 7*i)
-			} else if c.RepaymentPeriodUnit == string(valueobject.PeriodDay) || c.RepaymentPeriodUnit == string(valueobject.PeriodDays) {
-				dueDate = origStartDate.AddDate(0, 0, i)
-			} else {
-				targetYear := origStartDate.Year()
-				targetMonth := int(origStartDate.Month()) + i
-				for targetMonth > 12 {
-					targetMonth -= 12
-					targetYear++
-				}
-				for targetMonth < 1 {
-					targetMonth += 12
-					targetYear--
-				}
-				lastDay := time.Date(targetYear, time.Month(targetMonth+1), 0, 0, 0, 0, 0, origStartDate.Location()).Day()
-				day := origStartDate.Day()
-				if day > lastDay {
-					day = lastDay
-				}
-				dueDate = time.Date(targetYear, time.Month(targetMonth), day, origStartDate.Hour(), origStartDate.Minute(), origStartDate.Second(), origStartDate.Nanosecond(), origStartDate.Location())
-			}
-
-			dueDate = time.Date(dueDate.Year(), dueDate.Month(), dueDate.Day(), 23, 59, 59, 0, dueDate.Location())
-			schedStartDate := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-
-			prinStr := strconv.FormatFloat(expectedPrincipalArr[i-1], 'f', 4, 64)
-			intStr := strconv.FormatFloat(expectedInterestArr[i-1], 'f', 4, 64)
-
-			sched := entity.InstallmentSchedule{
-				ID:                   ulid.Make().String(),
-				CompanyID:            c.CompanyID,
-				AccountID:            c.ID,
-				InstallmentNumber:    i,
-				DueDate:              dueDate,
-				OriginalDueDate:      dueDate,
-				StartDate:            &schedStartDate,
-				State:                valueobject.ScheduleStatePending,
-				ExpectedPrincipalAmt: prinStr,
-				ExpectedInterestAmt:  intStr,
-				ExpectedFeeAmt:       decimalZero,
-				ExpectedPenaltyAmt:   decimalZero,
-				DuePrincipalAmt:      prinStr,
-				DueInterestAmt:       intStr,
-				DueFeeAmt:            decimalZero,
-				DuePenaltyAmt:        decimalZero,
-				PaidPrincipalAmt:     decimalZero,
-				PaidInterestAmt:      decimalZero,
-				PaidFeeAmt:           decimalZero,
-				PaidPenaltyAmt:       decimalZero,
-				DaysPastDue:          0,
-				CreatedAt:            now,
-				UpdatedAt:            now,
-			}
-			newSchedules = append(newSchedules, sched)
-		}
+		newSchedules = service.BuildSchedules(c.CompanyID, c.ID, principals, interests, c.RepaymentPeriodUnit, now)
 	} else {
 		// Generate new schedules reusing the existing schedule generation logic so that
 		// FLAT and DECLINING_BALANCE interest is correctly projected using the new rate.
@@ -1872,11 +1611,7 @@ func (c *CreditAccount) recalculateAccountState(now time.Time) {
 		c.UpdatedAt = now
 
 		if oldState != valueobject.AccountStateInArrears && c.State == valueobject.AccountStateInArrears {
-			duePrincipal, _ := strconv.ParseFloat(c.DuePrincipal, 64)
-			dueInterest, _ := strconv.ParseFloat(c.DueInterest, 64)
-			duePenalty, _ := strconv.ParseFloat(c.DuePenalty, 64)
-			dueFee, _ := strconv.ParseFloat(c.DueFee, 64)
-			totalOverdue := duePrincipal + dueInterest + duePenalty + dueFee
+			totalOverdue := decimal.Sum(decimal.ParseOrZero(c.DuePrincipal), decimal.ParseOrZero(c.DueInterest), decimal.ParseOrZero(c.DuePenalty), decimal.ParseOrZero(c.DueFee))
 
 			var overdueDate time.Time
 			if c.LastSetToArrearsDate != nil {
@@ -1890,7 +1625,7 @@ func (c *CreditAccount) recalculateAccountState(now time.Time) {
 				c.CompanyID,
 				c.DaysPastDue,
 				overdueDate,
-				strconv.FormatFloat(totalOverdue, 'f', 2, 64),
+				decimal.FormatScale(totalOverdue, 2),
 			))
 		}
 	}
@@ -1916,7 +1651,7 @@ func (c *CreditAccount) ValidateManualTransaction(entryType valueobject.EntryTyp
 	if !manualTransactionTypes[txnType] {
 		return fmt.Errorf("%w: %s changes balances and must be created through its own operation", ErrManualTransactionNotAllowed, txnType)
 	}
-	if amt, err := strconv.ParseFloat(amount, 64); err != nil || amt <= 0 {
+	if amt, err := decimal.Parse(amount); err != nil || !amt.IsPositive() {
 		return fmt.Errorf("%w: amount must be a positive number", ErrManualTransactionNotAllowed)
 	}
 	if currencyCode != c.CurrencyCode {
@@ -1929,16 +1664,16 @@ func (c *CreditAccount) ValidateManualTransaction(entryType valueobject.EntryTyp
 // rate, no installments (which would mark every unpaid schedule restructured and create none, so
 // the next payment closed the account), or a negative fee.
 func validateRestructureTerms(newRate string, newInstallments int, restructureFee string) error {
-	rate, err := strconv.ParseFloat(newRate, 64)
-	if err != nil || rate < 0 {
+	rate, err := decimal.Parse(newRate)
+	if err != nil || rate.IsNegative() {
 		return fmt.Errorf("%w: interest rate %q must be a non-negative number", ErrInvalidRestructure, newRate)
 	}
 	if newInstallments <= 0 {
 		return fmt.Errorf("%w: installments must be at least 1", ErrInvalidRestructure)
 	}
 	if restructureFee != "" {
-		fee, err := strconv.ParseFloat(restructureFee, 64)
-		if err != nil || fee < 0 {
+		fee, err := decimal.Parse(restructureFee)
+		if err != nil || fee.IsNegative() {
 			return fmt.Errorf("%w: restructure fee %q must be a non-negative number", ErrInvalidRestructure, restructureFee)
 		}
 	}

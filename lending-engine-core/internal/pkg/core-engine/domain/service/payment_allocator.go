@@ -2,92 +2,74 @@ package service
 
 import (
 	"strings"
+
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
-// DueAmounts holds the outstanding balance for a single billing item
-// (an entity.InstallmentSchedule or a entity.BillingStatement) broken down by component.
-// All values are plain float64 — callers are responsible for parsing from
-// the string fields on the entity before invoking AllocateComponents.
+// DueAmounts holds the outstanding balance of one billing item (an installment schedule or a
+// billing statement) by component.
 type DueAmounts struct {
-	Principal float64
-	Interest  float64
-	Fee       float64
-	Penalty   float64
+	Principal decimal.Money
+	Interest  decimal.Money
+	Fee       decimal.Money
+	Penalty   decimal.Money
 }
 
-// ComponentAllocation is the result of allocating a payment against a single
-// billing item.  Remaining is the un-used portion of the available cash after
-// this item's dues have been satisfied.
+// ComponentAllocation is the result of allocating a payment against one billing item. Remaining
+// is the part of the available cash not used by this item.
 type ComponentAllocation struct {
-	Principal float64
-	Interest  float64
-	Fee       float64
-	Penalty   float64
-	Remaining float64
+	Principal decimal.Money
+	Interest  decimal.Money
+	Fee       decimal.Money
+	Penalty   decimal.Money
+	Remaining decimal.Money
 }
 
-// Total returns the sum of all allocated component amounts.
-func (a ComponentAllocation) Total() float64 {
-	return a.Principal + a.Interest + a.Fee + a.Penalty
+// Total returns the sum of the allocated components.
+func (a ComponentAllocation) Total() decimal.Money {
+	return decimal.Sum(a.Principal, a.Interest, a.Fee, a.Penalty)
 }
 
-// AllocateComponents greedily assigns available cash to the components of a
-// single billing item according to the specified priority order.
-//
-// For each component in order:
-//   - The allocated amount is min(due, available).
-//   - Available is reduced by the allocated amount before moving to the next
-//     component.
-//
-// Unknown component strings are silently skipped.
-// The function is pure — it does not mutate any aggregate or entity.
-func AllocateComponents(available float64, due DueAmounts, order []string) ComponentAllocation {
-	result := ComponentAllocation{Remaining: available}
+// AllocateComponents assigns available cash to the components of one billing item in the given
+// priority order: each component gets min(due, available). The parts plus Remaining always equal
+// available exactly. Unknown component names are skipped. The function is pure.
+func AllocateComponents(available decimal.Money, due DueAmounts, order []string) ComponentAllocation {
+	result := ComponentAllocation{
+		Principal: decimal.Zero(), Interest: decimal.Zero(), Fee: decimal.Zero(), Penalty: decimal.Zero(),
+		Remaining: available,
+	}
 
 	for _, comp := range order {
-		if result.Remaining <= 0 {
+		if !result.Remaining.IsPositive() {
 			break
 		}
-		comp = strings.TrimSpace(comp)
-
-		var dueAmt *float64
-		var allocated *float64
-
-		switch comp {
+		var dueAmt decimal.Money
+		var allocated *decimal.Money
+		switch strings.TrimSpace(comp) {
 		case "PENALTY":
-			dueAmt = &due.Penalty
-			allocated = &result.Penalty
+			dueAmt, allocated = due.Penalty, &result.Penalty
 		case "FEE":
-			dueAmt = &due.Fee
-			allocated = &result.Fee
+			dueAmt, allocated = due.Fee, &result.Fee
 		case "INTEREST":
-			dueAmt = &due.Interest
-			allocated = &result.Interest
+			dueAmt, allocated = due.Interest, &result.Interest
 		case "PRINCIPAL":
-			dueAmt = &due.Principal
-			allocated = &result.Principal
+			dueAmt, allocated = due.Principal, &result.Principal
 		default:
 			continue
 		}
-
-		if *dueAmt <= 0 {
+		if !dueAmt.IsPositive() {
 			continue
 		}
-
-		alloc := *dueAmt
-		if result.Remaining < alloc {
-			alloc = result.Remaining
-		}
+		alloc := decimal.Min(dueAmt, result.Remaining)
 		*allocated = alloc
-		result.Remaining -= alloc
+		result.Remaining = result.Remaining.Sub(alloc)
 	}
 
 	return result
 }
 
-// ParseAllocationOrder splits the comma-separated RepaymentAllocationOrder
-// config string into a cleaned slice.  Returns the default order when the
-// input is empty.
+// ParseAllocationOrder splits the comma-separated RepaymentAllocationOrder config string into a
+// cleaned slice. Returns the default order when the input is empty.
 func ParseAllocationOrder(orderStr string) []string {
 	if orderStr == "" {
 		orderStr = "PENALTY,FEE,INTEREST,PRINCIPAL"

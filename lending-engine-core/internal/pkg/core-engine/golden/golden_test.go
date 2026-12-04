@@ -17,6 +17,7 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/service"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -92,7 +93,7 @@ func TestGolden_Schedules(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := service.GenerateSchedules(service.ScheduleParams{
-				CompanyID: "co", AccountID: "acc", Principal: tc.principal, InterestRate: tc.rate,
+				CompanyID: "co", AccountID: "acc", Principal: decimal.FromFloat(tc.principal), InterestRate: decimal.FromFloat(tc.rate),
 				InterestType: tc.interestType, Installments: tc.n, PeriodUnit: tc.unit, DaysInYear: tc.days, StartDate: start,
 			})
 			check(t, "schedule_"+tc.name, snapSchedules(s))
@@ -136,12 +137,12 @@ func loanAccount(interestType string, n int, overpayment string) *aggregate.Cred
 	}
 }
 
-func snapPayment(acc *aggregate.CreditAccount, schedules []entity.InstallmentSchedule, remaining float64, txns []entity.CreditTransaction) paymentSnap {
+func snapPayment(acc *aggregate.CreditAccount, schedules []entity.InstallmentSchedule, remaining decimal.Money, txns []entity.CreditTransaction) paymentSnap {
 	ids := map[string]int{}
 	for _, s := range schedules {
 		ids[s.ID] = s.InstallmentNumber
 	}
-	out := paymentSnap{Remaining: fmt4(remaining), AccountState: string(acc.State), EodBalancePrincipal: acc.EodBalancePrincipal, AdvancePayment: acc.AdvancePaymentBalance}
+	out := paymentSnap{Remaining: decimal.Format(remaining), AccountState: string(acc.State), EodBalancePrincipal: acc.EodBalancePrincipal, AdvancePayment: acc.AdvancePaymentBalance}
 	for _, x := range txns {
 		row := txnRow{Type: string(x.TransactionType), Amount: x.Amount}
 		if x.ScheduleID != nil {
@@ -182,12 +183,12 @@ func TestGolden_Waterfall(t *testing.T) {
 				schedules[0].DuePenaltyAmt = tc.penaltyOn1
 			}
 			var all []entity.CreditTransaction
-			remaining := 0.0
+			remaining := decimal.Zero()
 			for _, p := range tc.payments {
 				var txns []entity.CreditTransaction
-				remaining, txns = acc.ProcessInstallmentPayment(schedules, p, "u", "pay")
+				remaining, txns = acc.ProcessInstallmentPayment(schedules, decimal.FromFloat(p), "u", "pay")
 				all = append(all, txns...)
-				if remaining > 0 {
+				if remaining.IsPositive() {
 					if err := acc.ProcessOverpayment(remaining); err != nil {
 						t.Fatal(err)
 					}
@@ -215,7 +216,7 @@ func TestGolden_StatementWaterfall(t *testing.T) {
 		mk("st-2", start.AddDate(0, 1, 0), "300000.0000", "6000.0000", "0.0000", "0.0000"),
 		mk("st-1", start, "500000.0000", "10000.0000", "5000.0000", "1500.5000"),
 	}
-	remaining, txns := acc.ProcessStatementPayment(statements, 700_000.25, "u", "pay")
+	remaining, txns := acc.ProcessStatementPayment(statements, decimal.MustParse("700000.25"), "u", "pay")
 	type stmt struct{ ID, Principal, Interest, Fee, Penalty, PaidPrincipal, PaidInterest, PaidFee, PaidPenalty, State string }
 	out := struct {
 		Remaining    string
@@ -223,7 +224,7 @@ func TestGolden_StatementWaterfall(t *testing.T) {
 		Statements   []stmt
 		Balance      string
 		Advance      string
-	}{Remaining: fmt4(remaining), Balance: acc.EodBalancePrincipal, Advance: acc.AdvancePaymentBalance}
+	}{Remaining: decimal.Format(remaining), Balance: acc.EodBalancePrincipal, Advance: acc.AdvancePaymentBalance}
 	for _, x := range txns {
 		out.Transactions = append(out.Transactions, txnRow{Type: string(x.TransactionType), Amount: x.Amount})
 	}
@@ -259,7 +260,7 @@ func TestGolden_PenaltyAndCap(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			recognised := 0.0
+			recognised := decimal.Zero()
 			var days []accrualDay
 			for d := 0; d <= 90; d += 5 {
 				now := start.AddDate(0, 1, d) // from the first due date on
@@ -271,7 +272,7 @@ func TestGolden_PenaltyAndCap(t *testing.T) {
 				row := accrualDay{Day: now.Format("2006-01-02"), DueTotals: []string{acc.DuePrincipal, acc.DueInterest, acc.DuePenalty}, State: string(acc.State)}
 				for _, x := range it {
 					row.Interest = x.Amount
-					recognised += parse(x.Amount)
+					recognised = recognised.Add(decimal.MustParse(x.Amount))
 				}
 				for _, x := range pt {
 					row.Penalty = x.Amount
@@ -324,18 +325,18 @@ func TestGolden_EarlySettlementAndWriteOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = acc.ProcessInstallmentPayment(schedules, 150_000, "u", "pay")
+	_, _ = acc.ProcessInstallmentPayment(schedules, decimal.FromInt(150_000), "u", "pay")
 	acc.UpdateDueAmounts(schedules)
 	now := start.AddDate(0, 1, 12)
 	p, i, f, pen, w, tot := acc.GenerateEarlySettlementQuote(schedules, now)
-	quote := map[string]string{"principal": fmt4(p), "interest": fmt4(i), "fees": fmt4(f), "penalties": fmt4(pen), "waiver": fmt4(w), "total": fmt4(tot)}
+	quote := map[string]string{"principal": decimal.Format(p), "interest": decimal.Format(i), "fees": decimal.Format(f), "penalties": decimal.Format(pen), "waiver": decimal.Format(w), "total": decimal.Format(tot)}
 
 	wo := loanAccount("FLAT", 6, "ADVANCE_PAYMENT")
 	_, woSchedules, _ := wo.Disburse(start, "u")
-	_, _ = wo.ProcessInstallmentPayment(woSchedules, 90_000, "u", "pay")
+	_, _ = wo.ProcessInstallmentPayment(woSchedules, decimal.FromInt(90_000), "u", "pay")
 	woSchedules[0].DuePenaltyAmt = "4321.1234"
 	wo.State = valueobject.AccountStateDefault
-	txns, err := wo.WriteOff(woSchedules, nil, 75_000.5, start.AddDate(0, 9, 0))
+	txns, err := wo.WriteOff(woSchedules, nil, decimal.MustParse("75000.5"), start.AddDate(0, 9, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,8 +359,12 @@ func TestGolden_FundingAllocation(t *testing.T) {
 	}
 	out := map[string][]string{}
 	for name, tc := range cases {
-		for _, v := range service.DistributeAmount(tc.total, tc.limits) {
-			out[name] = append(out[name], fmt4(v))
+		limits := make([]decimal.Money, len(tc.limits))
+		for i, l := range tc.limits {
+			limits[i] = decimal.FromFloat(l)
+		}
+		for _, v := range service.DistributeAmount(decimal.FromFloat(tc.total), limits) {
+			out[name] = append(out[name], decimal.Format(v))
 		}
 	}
 	check(t, "funding_allocation", out)

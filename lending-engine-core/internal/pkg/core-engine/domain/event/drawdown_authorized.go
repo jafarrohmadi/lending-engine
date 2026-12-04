@@ -1,18 +1,22 @@
 package event
 
-import "time"
+import (
+	"time"
+
+	"github.com/crediq/core/pkg/util/decimal"
+)
 
 // DrawdownAuthorized is raised when part of a revolving account's limit is reserved for a drawdown.
 type DrawdownAuthorized struct {
 	DrawdownID string
 	AccountID  string
 	CompanyID  string
-	Amount     float64
+	Amount     decimal.Money
 	Currency   string
 	occurredAt time.Time
 }
 
-func NewDrawdownAuthorized(drawdownID, accountID, companyID string, amount float64, currency string) *DrawdownAuthorized {
+func NewDrawdownAuthorized(drawdownID, accountID, companyID string, amount decimal.Money, currency string) *DrawdownAuthorized {
 	return &DrawdownAuthorized{
 		DrawdownID: drawdownID,
 		AccountID:  accountID,

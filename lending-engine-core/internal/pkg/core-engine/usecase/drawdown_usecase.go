@@ -10,8 +10,8 @@ import (
 )
 
 type DrawdownUsecase interface {
-	Authorize(ctx context.Context, accountID string, amount float64) (string, error)
-	Settle(ctx context.Context, accountID string, drawdownID string, amount float64) error
+	Authorize(ctx context.Context, accountID string, amount decimal.Money) (string, error)
+	Settle(ctx context.Context, accountID string, drawdownID string, amount decimal.Money) error
 }
 
 type drawdownUsecaseImpl struct {
@@ -26,7 +26,7 @@ func NewDrawdownUsecase(txManager repository.TransactionManager, mapper *integra
 	}
 }
 
-func (u *drawdownUsecaseImpl) Authorize(ctx context.Context, accountID string, amount float64) (string, error) {
+func (u *drawdownUsecaseImpl) Authorize(ctx context.Context, accountID string, amount decimal.Money) (string, error) {
 	var drawdownID string
 	err := u.txManager.ExecuteInTx(ctx, func(uow repository.UnitOfWork) error {
 		account, err := uow.AccountRepo().GetByIDForUpdate(ctx, accountID)
@@ -56,7 +56,7 @@ func (u *drawdownUsecaseImpl) Authorize(ctx context.Context, accountID string, a
 	return drawdownID, err
 }
 
-func (u *drawdownUsecaseImpl) Settle(ctx context.Context, accountID string, drawdownID string, amount float64) error {
+func (u *drawdownUsecaseImpl) Settle(ctx context.Context, accountID string, drawdownID string, amount decimal.Money) error {
 	return u.txManager.ExecuteInTx(ctx, func(uow repository.UnitOfWork) error {
 		account, err := uow.AccountRepo().GetByIDForUpdate(ctx, accountID)
 		if err != nil {
@@ -89,7 +89,7 @@ func (u *drawdownUsecaseImpl) Settle(ctx context.Context, accountID string, draw
 		}
 
 		// Wire funding sources
-		disburseAmt := decimal.ParseDecimal(txn.Amount)
+		disburseAmt := decimal.ParseOrZero(txn.Amount)
 		if err := WireDisbursementFunding(ctx, uow, account, disburseAmt); err != nil {
 			return fmt.Errorf("failed to wire disbursement funding: %w", err)
 		}

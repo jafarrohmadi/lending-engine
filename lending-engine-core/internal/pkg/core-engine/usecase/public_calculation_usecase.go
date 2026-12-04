@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/crediq/core/pkg/util/decimal"
 	"strconv"
 	"time"
 
@@ -95,8 +96,8 @@ func (u *publicCalculationUsecaseImpl) Execute(ctx context.Context, productID st
 	params := service.ScheduleParams{
 		CompanyID:          product.CompanyID,
 		AccountID:          "simulation-account",
-		Principal:          principal,
-		InterestRate:       interestRate,
+		Principal:          decimal.FromFloat(principal),
+		InterestRate:       decimal.FromFloat(interestRate),
 		InterestType:       interestType,
 		Installments:       tenor,
 		PeriodUnit:         product.RepaymentPeriodUnit,

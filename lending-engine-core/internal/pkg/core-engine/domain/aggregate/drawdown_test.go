@@ -18,10 +18,10 @@ func cardAccount() *CreditAccount {
 // F-05: a card cannot go past its limit, whether by authorizing or by settling.
 func TestAuthorizeDrawdown_RejectsOverLimit(t *testing.T) {
 	acc := cardAccount()
-	if _, err := acc.AuthorizeDrawdown(900000); err != nil {
+	if _, err := acc.AuthorizeDrawdown(n(900000)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := acc.AuthorizeDrawdown(200000)
+	_, err := acc.AuthorizeDrawdown(n(200000))
 	if !errors.Is(err, ErrInsufficientLimit) {
 		t.Fatalf("expected ErrInsufficientLimit, got %v", err)
 	}
@@ -33,20 +33,20 @@ func TestAuthorizeDrawdown_RejectsOverLimit(t *testing.T) {
 func TestAuthorizeDrawdown_OnlyForRevolvingAccounts(t *testing.T) {
 	acc := cardAccount()
 	acc.RepaymentStructure = string(valueobject.RepaymentStructureInstallment)
-	if _, err := acc.AuthorizeDrawdown(1000); !errors.Is(err, ErrDrawdownNotSupported) {
+	if _, err := acc.AuthorizeDrawdown(n(1000)); !errors.Is(err, ErrDrawdownNotSupported) {
 		t.Fatalf("expected ErrDrawdownNotSupported, got %v", err)
 	}
 }
 
 func TestSettleDrawdown_RequiresAuthorizedDrawdownAndMatchesAmount(t *testing.T) {
 	acc := cardAccount()
-	d, err := acc.AuthorizeDrawdown(600000)
+	d, err := acc.AuthorizeDrawdown(n(600000))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Amount above the authorization is refused and changes nothing.
-	if _, err := acc.SettleDrawdown(d, 700000); !errors.Is(err, ErrDrawdownAmountExceeded) {
+	if _, err := acc.SettleDrawdown(d, n(700000)); !errors.Is(err, ErrDrawdownAmountExceeded) {
 		t.Fatalf("expected ErrDrawdownAmountExceeded, got %v", err)
 	}
 	if acc.EodBalancePrincipal != "0.0000" || d.Status != valueobject.DrawdownStatusAuthorized {
@@ -54,7 +54,7 @@ func TestSettleDrawdown_RequiresAuthorizedDrawdownAndMatchesAmount(t *testing.T)
 	}
 
 	// Settling for less releases the whole hold.
-	txn, err := acc.SettleDrawdown(d, 500000)
+	txn, err := acc.SettleDrawdown(d, n(500000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestSettleDrawdown_RequiresAuthorizedDrawdownAndMatchesAmount(t *testing.T)
 	}
 
 	// A second settlement of the same drawdown is refused.
-	if _, err := acc.SettleDrawdown(d, 500000); !errors.Is(err, ErrDrawdownNotAuthorized) {
+	if _, err := acc.SettleDrawdown(d, n(500000)); !errors.Is(err, ErrDrawdownNotAuthorized) {
 		t.Fatalf("expected ErrDrawdownNotAuthorized, got %v", err)
 	}
 	if acc.EodBalancePrincipal != "500000.0000" {
@@ -80,17 +80,17 @@ func TestSettleDrawdown_RequiresAuthorizedDrawdownAndMatchesAmount(t *testing.T)
 func TestSettleDrawdown_RejectsOtherAccountsDrawdown(t *testing.T) {
 	a, b := cardAccount(), cardAccount()
 	b.ID = "card-2"
-	d, _ := a.AuthorizeDrawdown(1000)
-	if _, err := b.SettleDrawdown(d, 1000); !errors.Is(err, ErrDrawdownNotFound) {
+	d, _ := a.AuthorizeDrawdown(n(1000))
+	if _, err := b.SettleDrawdown(d, n(1000)); !errors.Is(err, ErrDrawdownNotFound) {
 		t.Fatalf("expected ErrDrawdownNotFound for a foreign drawdown, got %v", err)
 	}
 }
 
 func TestSettleDrawdown_RequiresActiveAccount(t *testing.T) {
 	acc := cardAccount()
-	d, _ := acc.AuthorizeDrawdown(1000)
+	d, _ := acc.AuthorizeDrawdown(n(1000))
 	acc.State = valueobject.AccountStateFrozen
-	if _, err := acc.SettleDrawdown(d, 1000); err == nil {
+	if _, err := acc.SettleDrawdown(d, n(1000)); err == nil {
 		t.Fatal("expected an error for a frozen account")
 	}
 }

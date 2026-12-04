@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"github.com/crediq/core/pkg/util/decimal"
 	"testing"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
@@ -50,7 +51,7 @@ func TestDrawdownRepository_RoundTripAndScoping(t *testing.T) {
 	acc.RepaymentStructure = string(valueobject.RepaymentStructureStatement)
 	acc.State = valueobject.AccountStateActive
 	acc.ReservedAmount = "400000.0000"
-	_, err = acc.SettleDrawdown(got, 300000)
+	_, err = acc.SettleDrawdown(got, decimal.FromFloat(300000))
 	require.NoError(t, err)
 	require.NoError(t, txRepo.Update(ctx, got))
 	require.NoError(t, tx.Commit())

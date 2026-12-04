@@ -47,7 +47,7 @@ func TestProcessInstallmentPayment_LinksTransactionsToSchedules(t *testing.T) {
 	acc := installmentAccountForPayment()
 	schedules := twoSchedules()
 
-	_, txns := acc.ProcessInstallmentPayment(schedules, 700, "u", "pay")
+	_, txns := acc.ProcessInstallmentPayment(schedules, n(700), "u", "pay")
 	if len(txns) == 0 {
 		t.Fatal("expected allocation transactions")
 	}
@@ -63,7 +63,7 @@ func TestProcessInstallmentPayment_LinksTransactionsToSchedules(t *testing.T) {
 func TestProcessInstallmentPayment_ReducesPrincipalBalance(t *testing.T) {
 	acc := installmentAccountForPayment()
 	// 700 pays interest 50 + principal 500 on s1, interest 50 + principal 100 on s2.
-	if _, _ = acc.ProcessInstallmentPayment(twoSchedules(), 700, "u", "pay"); acc.EodBalancePrincipal != "400.0000" {
+	if _, _ = acc.ProcessInstallmentPayment(twoSchedules(), n(700), "u", "pay"); acc.EodBalancePrincipal != "400.0000" {
 		t.Fatalf("expected principal balance 400.0000, got %s", acc.EodBalancePrincipal)
 	}
 }
@@ -73,7 +73,7 @@ func TestInstallmentPayment_ReverseRestoresState(t *testing.T) {
 	acc := installmentAccountForPayment()
 	schedules := twoSchedules()
 
-	_, txns := acc.ProcessInstallmentPayment(schedules, 700, "u", "pay")
+	_, txns := acc.ProcessInstallmentPayment(schedules, n(700), "u", "pay")
 	acc.ReverseInstallmentPayment(schedules, txns)
 
 	if acc.EodBalancePrincipal != "1000.0000" {
@@ -117,7 +117,7 @@ func twoStatements() []entity.BillingStatement {
 // F-02 for statements: one transaction per statement, each linked to it.
 func TestProcessStatementPayment_LinksTransactionsToStatements(t *testing.T) {
 	acc := statementAccountForPayment()
-	_, txns := acc.ProcessStatementPayment(twoStatements(), 600, "u", "pay")
+	_, txns := acc.ProcessStatementPayment(twoStatements(), n(600), "u", "pay")
 
 	seen := map[string]string{}
 	for _, txn := range txns {
@@ -135,9 +135,9 @@ func TestProcessStatementPayment_LinksTransactionsToStatements(t *testing.T) {
 // ProcessOverpayment, and doing both counted it twice.
 func TestProcessStatementPayment_DoesNotCreditOverpaymentItself(t *testing.T) {
 	acc := statementAccountForPayment()
-	remaining, txns := acc.ProcessStatementPayment(twoStatements(), 1000, "u", "pay")
+	remaining, txns := acc.ProcessStatementPayment(twoStatements(), n(1000), "u", "pay")
 
-	if remaining != 200 {
+	if !remaining.Equal(n(200)) {
 		t.Fatalf("expected remaining 200, got %v", remaining)
 	}
 	if acc.AdvancePaymentBalance != "0.0000" {
@@ -153,7 +153,7 @@ func TestProcessStatementPayment_DoesNotCreditOverpaymentItself(t *testing.T) {
 // F-07 + F-02: overpayment is recorded once, with a transaction, so reversal can undo it.
 func TestApplyOverpayment_CreditsOnceAndReturnsTransaction(t *testing.T) {
 	acc := statementAccountForPayment()
-	txn, err := acc.ApplyOverpayment(200, "pay")
+	txn, err := acc.ApplyOverpayment(n(200), "pay")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestApplyOverpayment_CreditsOnceAndReturnsTransaction(t *testing.T) {
 
 func TestApplyOverpayment_NothingToApply(t *testing.T) {
 	acc := installmentAccountForPayment()
-	txn, err := acc.ApplyOverpayment(0, "pay")
+	txn, err := acc.ApplyOverpayment(n(0), "pay")
 	if err != nil || txn != nil {
 		t.Fatalf("expected no txn and no error, got %+v %v", txn, err)
 	}

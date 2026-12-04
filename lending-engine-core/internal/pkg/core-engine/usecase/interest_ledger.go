@@ -3,7 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
-	"strconv"
+	"github.com/crediq/core/pkg/util/decimal"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
@@ -13,15 +13,29 @@ import (
 
 // RecognizedInterest is the interest income already booked for an account: the sum of its
 // INTEREST_ACCRUAL transactions.
-func RecognizedInterest(txns []entity.CreditTransaction) float64 {
-	total := 0.0
+func RecognizedInterest(txns []entity.CreditTransaction) decimal.Money {
+	return amountsByType(txns)[valueobject.TransactionTypeInterestAccrual]
+}
+
+// amountsByType sums transaction amounts per transaction type.
+func amountsByType(txns []entity.CreditTransaction) map[valueobject.TransactionType]decimal.Money {
+	out := map[valueobject.TransactionType]decimal.Money{}
 	for _, t := range txns {
-		if t.TransactionType == valueobject.TransactionTypeInterestAccrual {
-			v, _ := strconv.ParseFloat(t.Amount, 64)
-			total += v
+		prev, ok := out[t.TransactionType]
+		if !ok {
+			prev = decimal.Zero()
 		}
+		out[t.TransactionType] = prev.Add(decimal.ParseOrZero(t.Amount))
 	}
-	return total
+	return out
+}
+
+// sumOf returns the total of one transaction type (0 when absent).
+func sumOf(totals map[valueobject.TransactionType]decimal.Money, t valueobject.TransactionType) decimal.Money {
+	if v, ok := totals[t]; ok {
+		return v
+	}
+	return decimal.Zero()
 }
 
 // saveWriteOff stores the transactions of a write-off with their journal entries, and the

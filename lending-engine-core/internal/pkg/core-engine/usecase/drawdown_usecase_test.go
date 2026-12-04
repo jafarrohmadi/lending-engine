@@ -2,6 +2,7 @@ package usecase_test
 
 import (
 	"context"
+	"github.com/crediq/core/pkg/util/decimal"
 	"testing"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
@@ -88,7 +89,7 @@ func TestDrawdownUsecase_Authorize_SavesTheHold(t *testing.T) {
 		saved = args.Get(1).(*entity.Drawdown)
 	}).Return(nil)
 
-	id, err := h.usecase().Authorize(context.Background(), "card-1", 400000)
+	id, err := h.usecase().Authorize(context.Background(), "card-1", decimal.FromFloat(400000))
 
 	require.NoError(t, err)
 	require.NoError(t, h.closureErr)
@@ -104,7 +105,7 @@ func TestDrawdownUsecase_Authorize_OverLimitSavesNothing(t *testing.T) {
 	account := card()
 	h := newDrawdownHarness(account)
 
-	_, _ = h.usecase().Authorize(context.Background(), "card-1", 1500000)
+	_, _ = h.usecase().Authorize(context.Background(), "card-1", decimal.FromFloat(1500000))
 
 	require.Error(t, h.closureErr)
 	assert.ErrorIs(t, h.closureErr, aggregate.ErrInsufficientLimit)
@@ -120,7 +121,7 @@ func TestDrawdownUsecase_Settle_ClosesTheHoldOnce(t *testing.T) {
 	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", hold.ID).Return(hold, nil)
 	h.drawdownRepo.On("Update", mock.Anything, hold).Return(nil)
 
-	err := h.usecase().Settle(context.Background(), "card-1", hold.ID, 300000)
+	err := h.usecase().Settle(context.Background(), "card-1", hold.ID, decimal.FromFloat(300000))
 
 	require.NoError(t, err)
 	require.NoError(t, h.closureErr)
@@ -139,7 +140,7 @@ func TestDrawdownUsecase_Settle_UnknownDrawdownIsRefused(t *testing.T) {
 	h := newDrawdownHarness(account)
 	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", "NEVER-AUTHORIZED").Return(nil, aggregate.ErrDrawdownNotFound)
 
-	_ = h.usecase().Settle(context.Background(), "card-1", "NEVER-AUTHORIZED", 900000)
+	_ = h.usecase().Settle(context.Background(), "card-1", "NEVER-AUTHORIZED", decimal.FromFloat(900000))
 
 	require.Error(t, h.closureErr)
 	assert.ErrorIs(t, h.closureErr, aggregate.ErrDrawdownNotFound)
@@ -154,7 +155,7 @@ func TestDrawdownUsecase_Settle_SecondSettlementIsRefused(t *testing.T) {
 	hold.Status = valueobject.DrawdownStatusSettled
 	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", hold.ID).Return(hold, nil)
 
-	_ = h.usecase().Settle(context.Background(), "card-1", hold.ID, 400000)
+	_ = h.usecase().Settle(context.Background(), "card-1", hold.ID, decimal.FromFloat(400000))
 
 	require.Error(t, h.closureErr)
 	assert.ErrorIs(t, h.closureErr, aggregate.ErrDrawdownNotAuthorized)
@@ -169,7 +170,7 @@ func TestDrawdownUsecase_Settle_AboveAuthorizationIsRefused(t *testing.T) {
 	hold := entity.BuildDrawdown("co-1", "card-1", "100000.0000")
 	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", hold.ID).Return(hold, nil)
 
-	_ = h.usecase().Settle(context.Background(), "card-1", hold.ID, 900000)
+	_ = h.usecase().Settle(context.Background(), "card-1", hold.ID, decimal.FromFloat(900000))
 
 	require.Error(t, h.closureErr)
 	assert.ErrorIs(t, h.closureErr, aggregate.ErrDrawdownAmountExceeded)

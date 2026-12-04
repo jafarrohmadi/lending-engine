@@ -5,7 +5,6 @@ import (
 
 	"github.com/crediq/core/pkg/contextdecorator"
 	"fmt"
-	"strconv"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
@@ -41,8 +40,8 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 			return fmt.Errorf("account not found: %w", err)
 		}
 
-		paymentAmt := decimal.ParseDecimal(cmd.Amount)
-		if paymentAmt <= 0 {
+		paymentAmt, err := decimal.Parse(cmd.Amount)
+		if err != nil || !paymentAmt.IsPositive() {
 			return fmt.Errorf("invalid payment amount: %s", cmd.Amount)
 		}
 		if cmd.CurrencyCode != account.CurrencyCode {
@@ -53,7 +52,7 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 		if userID := contextdecorator.NewContextDecorator().GetUserIDCtx(ctx); userID != "" {
 			author = userID
 		}
-		var remaining float64
+		var remaining decimal.Money
 		var transactions []entity.CreditTransaction
 		var schedules []entity.InstallmentSchedule
 
@@ -131,24 +130,15 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 			return fmt.Errorf("failed to update account: %w", err)
 		}
 
-		var principalApplied, interestApplied, penaltyApplied, feeApplied float64
-		for _, txn := range transactions {
-			amt := decimal.ParseDecimal(txn.Amount)
-			switch txn.TransactionType {
-			case valueobject.TransactionTypeRepaymentPrincipal:
-				principalApplied += amt
-			case valueobject.TransactionTypeRepaymentInterest:
-				interestApplied += amt
-			case valueobject.TransactionTypeRepaymentPenalty:
-				penaltyApplied += amt
-			case valueobject.TransactionTypeRepaymentFee:
-				feeApplied += amt
-			}
-		}
+		totals := amountsByType(transactions)
+		principalApplied := sumOf(totals, valueobject.TransactionTypeRepaymentPrincipal)
+		interestApplied := sumOf(totals, valueobject.TransactionTypeRepaymentInterest)
+		penaltyApplied := sumOf(totals, valueobject.TransactionTypeRepaymentPenalty)
+		feeApplied := sumOf(totals, valueobject.TransactionTypeRepaymentFee)
 
 		totalPrincipalRepaid := principalApplied
-		if account.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) && remaining > 0 {
-			totalPrincipalRepaid += remaining
+		if account.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) && remaining.IsPositive() {
+			totalPrincipalRepaid = totalPrincipalRepaid.Add(remaining)
 		}
 
 		if err := WireRepaymentFunding(ctx, uow, account, totalPrincipalRepaid); err != nil {
@@ -161,10 +151,10 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 			payment.CurrencyCode,
 			payment.CreatedAt,
 			payment.PaymentMethod,
-			strconv.FormatFloat(principalApplied, 'f', 2, 64),
-			strconv.FormatFloat(interestApplied, 'f', 2, 64),
-			strconv.FormatFloat(penaltyApplied, 'f', 2, 64),
-			strconv.FormatFloat(feeApplied, 'f', 2, 64),
+			decimal.FormatScale(principalApplied, 2),
+			decimal.FormatScale(interestApplied, 2),
+			decimal.FormatScale(penaltyApplied, 2),
+			decimal.FormatScale(feeApplied, 2),
 			payment.ExternalReference,
 			"FULL_SETTLEMENT",
 		)

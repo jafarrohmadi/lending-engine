@@ -1,21 +1,23 @@
 package service
 
 import (
-	"strconv"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
-// CapPolicyConfig holds the parameters needed to evaluate the interest/penalty cap.
-// It is constructed from a credit account before calling any accrual method.
+// CapPolicyConfig holds the parameters needed to evaluate the OJK interest/penalty cap: interest
+// and penalty together may not exceed CapPercentage x OriginalPrincipal.
 type CapPolicyConfig struct {
 	Enabled           bool
-	OriginalPrincipal float64
-	CapPercentage     float64
-	AlreadyAccrued    float64 // sum of paidInterest + dueInterest + paidPenalty + duePenalty
+	OriginalPrincipal decimal.Money
+	CapPercentage     decimal.Money
+	AlreadyAccrued    decimal.Money // paid interest + due interest + paid penalty + due penalty
 }
 
+// unlimitedHeadroom stands for "no cap". It used to be 999,999,999, which silently capped
+// penalties above about one billion on large loans when the cap was off.
+var unlimitedHeadroom = decimal.MustParse("1000000000000000000")
+
 // NewCapPolicyConfig builds a CapPolicyConfig from the account's current state.
-// Call this once at the start of an accrual method instead of repeating the same
-// strconv.ParseFloat calls four separate times.
 func NewCapPolicyConfig(
 	enabled bool,
 	originalPrincipal, capPercentage string,
@@ -24,36 +26,28 @@ func NewCapPolicyConfig(
 	if !enabled {
 		return CapPolicyConfig{Enabled: false}
 	}
-
-	origPrincipal := parseDecimalCap(originalPrincipal)
-	capPct := parseDecimalCap(capPercentage)
-	alreadyAccrued := parseDecimalCap(paidInterest) +
-		parseDecimalCap(dueInterest) +
-		parseDecimalCap(paidPenalty) +
-		parseDecimalCap(duePenalty)
-
 	return CapPolicyConfig{
 		Enabled:           true,
-		OriginalPrincipal: origPrincipal,
-		CapPercentage:     capPct,
-		AlreadyAccrued:    alreadyAccrued,
+		OriginalPrincipal: decimal.ParseOrZero(originalPrincipal),
+		CapPercentage:     decimal.ParseOrZero(capPercentage),
+		AlreadyAccrued: decimal.Sum(
+			decimal.ParseOrZero(paidInterest), decimal.ParseOrZero(dueInterest),
+			decimal.ParseOrZero(paidPenalty), decimal.ParseOrZero(duePenalty),
+		),
 	}
 }
 
-// CapHeadroom returns the remaining amount that can still be accrued before the cap
-// is breached. Returns a very large number (effectively unlimited) when the cap is
-// disabled so callers can use a single code path.
-func (p CapPolicyConfig) CapHeadroom() float64 {
-	const unlimited = 999_999_999.0
+func (p CapPolicyConfig) capAmount() decimal.Money {
+	return decimal.Round4(p.OriginalPrincipal.Mul(p.CapPercentage))
+}
+
+// CapHeadroom is what can still be accrued before the cap is reached (never negative). With the
+// cap disabled it is effectively unlimited, so callers can use one code path.
+func (p CapPolicyConfig) CapHeadroom() decimal.Money {
 	if !p.Enabled {
-		return unlimited
+		return unlimitedHeadroom
 	}
-	capAmount := p.OriginalPrincipal * p.CapPercentage
-	headroom := capAmount - p.AlreadyAccrued
-	if headroom < 0 {
-		return 0
-	}
-	return headroom
+	return decimal.NonNegative(p.capAmount().Sub(p.AlreadyAccrued))
 }
 
 // IsCapped reports whether the cap has already been fully consumed.
@@ -61,26 +55,10 @@ func (p CapPolicyConfig) IsCapped() bool {
 	if !p.Enabled {
 		return false
 	}
-	capAmount := p.OriginalPrincipal * p.CapPercentage
-	return p.AlreadyAccrued >= capAmount
+	return p.AlreadyAccrued.GreaterThanOrEqual(p.capAmount())
 }
 
-// ApplyCap returns the portion of `accrued` that is still allowed under the cap.
-// If the cap is disabled or there is sufficient headroom, the original value is
-// returned unchanged.
-func (p CapPolicyConfig) ApplyCap(accrued float64) float64 {
-	headroom := p.CapHeadroom()
-	if accrued > headroom {
-		return headroom
-	}
-	return accrued
-}
-
-// parseDecimalCap is a package-local helper that silently returns 0 on parse failure.
-func parseDecimalCap(s string) float64 {
-	if s == "" {
-		return 0
-	}
-	f, _ := strconv.ParseFloat(s, 64)
-	return f
+// ApplyCap returns the part of accrued that the cap still allows.
+func (p CapPolicyConfig) ApplyCap(accrued decimal.Money) decimal.Money {
+	return decimal.Min(accrued, p.CapHeadroom())
 }

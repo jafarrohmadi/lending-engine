@@ -24,17 +24,11 @@ func (FundingAllocation) TableName() string {
 }
 
 // IncrementAllocatedAmount increases the allocated amount by the given amount.
-func (a *FundingAllocation) IncrementAllocatedAmount(amount float64) {
-	allocated := decimal.ParseDecimal(a.AllocatedAmount)
-	a.AllocatedAmount = decimal.FormatDecimal(allocated + amount)
+func (a *FundingAllocation) IncrementAllocatedAmount(amount decimal.Money) {
+	shift(&a.AllocatedAmount, amount)
 }
 
 // DecrementAllocatedAmount decreases the allocated amount by the given amount (clamped to 0).
-func (a *FundingAllocation) DecrementAllocatedAmount(amount float64) {
-	allocated := decimal.ParseDecimal(a.AllocatedAmount)
-	newAllocated := allocated - amount
-	if newAllocated < 0 {
-		newAllocated = 0
-	}
-	a.AllocatedAmount = decimal.FormatDecimal(newAllocated)
+func (a *FundingAllocation) DecrementAllocatedAmount(amount decimal.Money) {
+	a.AllocatedAmount = decimal.Format(decimal.NonNegative(decimal.ParseOrZero(a.AllocatedAmount).Sub(amount)))
 }

@@ -42,24 +42,16 @@ func BuildFundingSource(companyID, name string, sourceType valueobject.FundingSo
 }
 
 // HasAvailableCapacity checks if adding the amount would keep the utilized facility within the total facility limit.
-func (f *FundingSource) HasAvailableCapacity(amount float64) bool {
-	limit := decimal.ParseDecimal(f.TotalFacilityLimit)
-	utilized := decimal.ParseDecimal(f.UtilizedFacility)
-	return (utilized + amount) <= limit
+func (f *FundingSource) HasAvailableCapacity(amount decimal.Money) bool {
+	return decimal.ParseOrZero(f.UtilizedFacility).Add(amount).LessThanOrEqual(decimal.ParseOrZero(f.TotalFacilityLimit))
 }
 
 // IncrementUtilization increases the utilized facility by the given amount.
-func (f *FundingSource) IncrementUtilization(amount float64) {
-	utilized := decimal.ParseDecimal(f.UtilizedFacility)
-	f.UtilizedFacility = decimal.FormatDecimal(utilized + amount)
+func (f *FundingSource) IncrementUtilization(amount decimal.Money) {
+	f.UtilizedFacility = decimal.Format(decimal.ParseOrZero(f.UtilizedFacility).Add(amount))
 }
 
 // DecrementUtilization decreases the utilized facility by the given amount (clamped to 0).
-func (f *FundingSource) DecrementUtilization(amount float64) {
-	utilized := decimal.ParseDecimal(f.UtilizedFacility)
-	newUtilized := utilized - amount
-	if newUtilized < 0 {
-		newUtilized = 0
-	}
-	f.UtilizedFacility = decimal.FormatDecimal(newUtilized)
+func (f *FundingSource) DecrementUtilization(amount decimal.Money) {
+	f.UtilizedFacility = decimal.Format(decimal.NonNegative(decimal.ParseOrZero(f.UtilizedFacility).Sub(amount)))
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/crediq/core/pkg/util/decimal"
 	"strconv"
 	"testing"
 	"time"
@@ -22,8 +23,8 @@ func TestGenerateSchedules_StatementBased_ReturnsNil(t *testing.T) {
 		RepaymentStructure: "STATEMENT_BASED",
 		CompanyID:          "c1",
 		AccountID:          "a1",
-		Principal:          10000,
-		InterestRate:       0.12,
+		Principal:          decimal.FromFloat(10000),
+		InterestRate:       decimal.FromFloat(0.12),
 		Installments:       12,
 		PeriodUnit:         "MONTH",
 		DaysInYear:         "365",
@@ -38,8 +39,8 @@ func TestGenerateSchedules_Flat_12Monthly(t *testing.T) {
 	scheds := GenerateSchedules(ScheduleParams{
 		CompanyID:    "c1",
 		AccountID:    "a1",
-		Principal:    12000,
-		InterestRate: 0.12, // 12% annual
+		Principal:    decimal.FromFloat(12000),
+		InterestRate: decimal.FromFloat(0.12), // 12% annual
 		InterestType: "FLAT",
 		Installments: 12,
 		PeriodUnit:   "MONTH",
@@ -80,8 +81,8 @@ func TestGenerateSchedules_DecliningBalance_3Monthly(t *testing.T) {
 	scheds := GenerateSchedules(ScheduleParams{
 		CompanyID:    "c1",
 		AccountID:    "a1",
-		Principal:    10000,
-		InterestRate: 0.12, // 12% annual → 1% monthly
+		Principal:    decimal.FromFloat(10000),
+		InterestRate: decimal.FromFloat(0.12), // 12% annual → 1% monthly
 		InterestType: "DECLINING_BALANCE",
 		Installments: 3,
 		PeriodUnit:   "MONTH",
@@ -114,8 +115,8 @@ func TestGenerateSchedules_ZeroRate_EqualSplit(t *testing.T) {
 	scheds := GenerateSchedules(ScheduleParams{
 		CompanyID:    "c1",
 		AccountID:    "a1",
-		Principal:    6000,
-		InterestRate: 0,
+		Principal:    decimal.FromFloat(6000),
+		InterestRate: decimal.FromFloat(0),
 		InterestType: "DECLINING_BALANCE",
 		Installments: 6,
 		PeriodUnit:   "MONTH",
@@ -147,8 +148,8 @@ func TestGenerateSchedules_DueDatesMonthly(t *testing.T) {
 	scheds := GenerateSchedules(ScheduleParams{
 		CompanyID:    "c1",
 		AccountID:    "a1",
-		Principal:    1000,
-		InterestRate: 0.12,
+		Principal:    decimal.FromFloat(1000),
+		InterestRate: decimal.FromFloat(0.12),
 		InterestType: "FLAT",
 		Installments: 3,
 		PeriodUnit:   "MONTH",
@@ -174,8 +175,8 @@ func TestGenerateSchedules_Identity(t *testing.T) {
 	params := ScheduleParams{
 		CompanyID:    "c1",
 		AccountID:    "a1",
-		Principal:    5000,
-		InterestRate: 0.10,
+		Principal:    decimal.FromFloat(5000),
+		InterestRate: decimal.FromFloat(0.10),
 		InterestType: "DECLINING_BALANCE",
 		Installments: 6,
 		PeriodUnit:   "MONTH",
@@ -201,42 +202,42 @@ func TestSolveMaxPrincipal(t *testing.T) {
 	// target DBR = 30%
 	// monthlyIncome = 10,000,000, existingDebt = 1,000,000
 	// targetPMT = 0.3 * 10,000,000 - 1,000,000 = 2,000,000
-	
+
 	t.Run("Declining Balance Solve", func(t *testing.T) {
 		rate := 0.12 // 12% annual -> 1% monthly
 		tenor := 12  // 12 months
-		
+
 		maxPrincipal := SolveMaxPrincipal(10000000.0, 1000000.0, 30.0, rate, tenor, "DECLINING_BALANCE")
-		
+
 		// Run forward PMT to verify DBR is exactly 30%
 		scheds := GenerateSchedules(ScheduleParams{
-			Principal:    maxPrincipal,
-			InterestRate: rate,
+			Principal:    decimal.FromFloat(maxPrincipal),
+			InterestRate: decimal.FromFloat(rate),
 			InterestType: "DECLINING_BALANCE",
 			Installments: tenor,
 			PeriodUnit:   "MONTH",
 			DaysInYear:   "365",
 		})
-		
+
 		assertValidPMTResult(t, scheds, 2000000.0)
 	})
-	
+
 	t.Run("Flat Solve", func(t *testing.T) {
 		rate := 0.12 // 12% annual
 		tenor := 12  // 12 months
-		
+
 		maxPrincipal := SolveMaxPrincipal(10000000.0, 1000000.0, 30.0, rate, tenor, "FLAT")
-		
+
 		// Run forward PMT
 		scheds := GenerateSchedules(ScheduleParams{
-			Principal:    maxPrincipal,
-			InterestRate: rate,
+			Principal:    decimal.FromFloat(maxPrincipal),
+			InterestRate: decimal.FromFloat(rate),
 			InterestType: "FLAT",
 			Installments: tenor,
 			PeriodUnit:   "MONTH",
 			DaysInYear:   "365",
 		})
-		
+
 		assertValidPMTResult(t, scheds, 2000000.0)
 	})
 }
@@ -246,34 +247,34 @@ func TestSolveMaxTenor(t *testing.T) {
 		principal := 50000000.0
 		rate := 0.12 // 12% annual -> 1% monthly
 		// targetPMT = 2,000,000
-		
+
 		tenor, err := SolveMaxTenor(principal, 10000000.0, 1000000.0, 30.0, rate, "DECLINING_BALANCE", 360)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		
+
 		scheds := GenerateSchedules(ScheduleParams{
-			Principal:    principal,
-			InterestRate: rate,
+			Principal:    decimal.FromFloat(principal),
+			InterestRate: decimal.FromFloat(rate),
 			InterestType: "DECLINING_BALANCE",
 			Installments: tenor,
 			PeriodUnit:   "MONTH",
 			DaysInYear:   "365",
 		})
-		
+
 		pVal, _ := strconv.ParseFloat(scheds[0].ExpectedPrincipalAmt, 64)
 		iVal, _ := strconv.ParseFloat(scheds[0].ExpectedInterestAmt, 64)
 		pmt := pVal + iVal
-		
+
 		if pmt > 2000000.0 {
 			t.Errorf("PMT %f exceeds target PMT 2000000.0 for tenor %d", pmt, tenor)
 		}
-		
+
 		// Also verify that tenor-1 fails DBR constraint
 		if tenor > 1 {
 			failScheds := GenerateSchedules(ScheduleParams{
-				Principal:    principal,
-				InterestRate: rate,
+				Principal:    decimal.FromFloat(principal),
+				InterestRate: decimal.FromFloat(rate),
 				InterestType: "DECLINING_BALANCE",
 				Installments: tenor - 1,
 				PeriodUnit:   "MONTH",
@@ -287,29 +288,29 @@ func TestSolveMaxTenor(t *testing.T) {
 			}
 		}
 	})
-	
+
 	t.Run("Flat Solve Tenor", func(t *testing.T) {
 		principal := 50000000.0
 		rate := 0.12
-		
+
 		tenor, err := SolveMaxTenor(principal, 10000000.0, 1000000.0, 30.0, rate, "FLAT", 360)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		
+
 		scheds := GenerateSchedules(ScheduleParams{
-			Principal:    principal,
-			InterestRate: rate,
+			Principal:    decimal.FromFloat(principal),
+			InterestRate: decimal.FromFloat(rate),
 			InterestType: "FLAT",
 			Installments: tenor,
 			PeriodUnit:   "MONTH",
 			DaysInYear:   "365",
 		})
-		
+
 		pVal, _ := strconv.ParseFloat(scheds[0].ExpectedPrincipalAmt, 64)
 		iVal, _ := strconv.ParseFloat(scheds[0].ExpectedInterestAmt, 64)
 		pmt := pVal + iVal
-		
+
 		if pmt > 2000000.0 {
 			t.Errorf("PMT %f exceeds target PMT 2000000.0 for tenor %d", pmt, tenor)
 		}
@@ -333,8 +334,8 @@ func TestGenerateSchedules_Tiered(t *testing.T) {
 		scheds := GenerateSchedules(ScheduleParams{
 			CompanyID:    "c1",
 			AccountID:    "a1",
-			Principal:    120000000,
-			InterestRate: 0.05,
+			Principal:    decimal.FromFloat(120000000),
+			InterestRate: decimal.FromFloat(0.05),
 			InterestType: "DECLINING_BALANCE",
 			Installments: 120,
 			PeriodUnit:   "MONTH",
@@ -395,7 +396,7 @@ func assertValidPMTResult(t *testing.T, scheds []entity.InstallmentSchedule, tar
 	pVal, _ := strconv.ParseFloat(scheds[0].ExpectedPrincipalAmt, 64)
 	iVal, _ := strconv.ParseFloat(scheds[0].ExpectedInterestAmt, 64)
 	pmt := pVal + iVal
-	
+
 	diff := pmt - targetPMT
 	if diff < -1.0 || diff > 1.0 {
 		t.Errorf("expected PMT to be close to %f, got %f (diff: %f)", targetPMT, pmt, diff)
@@ -404,12 +405,12 @@ func assertValidPMTResult(t *testing.T, scheds []entity.InstallmentSchedule, tar
 
 func TestSolveMaxRateIncrease(t *testing.T) {
 	t.Run("Declining Balance Solve Rate Increase", func(t *testing.T) {
-		principal := 100000000.0 // 100M
+		principal := 100000000.0    // 100M
 		monthlyIncome := 10000000.0 // 10M
-		existingDebt := 1000000.0 // 1M
-		targetDBRPercent := 30.0 // 30% -> targetPMT = 2M
-		currentRate := 0.05 // 5% annual
-		tenor := 120 // 120 months (10 years)
+		existingDebt := 1000000.0   // 1M
+		targetDBRPercent := 30.0    // 30% -> targetPMT = 2M
+		currentRate := 0.05         // 5% annual
+		tenor := 120                // 120 months (10 years)
 		interestType := "DECLINING_BALANCE"
 
 		increase, err := SolveMaxRateIncrease(principal, monthlyIncome, existingDebt, targetDBRPercent, currentRate, tenor, interestType)
@@ -420,8 +421,8 @@ func TestSolveMaxRateIncrease(t *testing.T) {
 		// Verify target PMT at (currentRate + increase) is close to targetPMT (2,000,000)
 		targetPMT := 2000000.0
 		scheds := GenerateSchedules(ScheduleParams{
-			Principal:    principal,
-			InterestRate: currentRate + increase,
+			Principal:    decimal.FromFloat(principal),
+			InterestRate: decimal.FromFloat(currentRate + increase),
 			InterestType: interestType,
 			Installments: tenor,
 			PeriodUnit:   "MONTH",
@@ -446,8 +447,8 @@ func TestSolveMaxRateIncrease(t *testing.T) {
 
 		targetPMT := 2000000.0
 		scheds := GenerateSchedules(ScheduleParams{
-			Principal:    principal,
-			InterestRate: currentRate + increase,
+			Principal:    decimal.FromFloat(principal),
+			InterestRate: decimal.FromFloat(currentRate + increase),
 			InterestType: interestType,
 			Installments: tenor,
 			PeriodUnit:   "MONTH",
@@ -456,4 +457,3 @@ func TestSolveMaxRateIncrease(t *testing.T) {
 		assertValidPMTResult(t, scheds, targetPMT)
 	})
 }
-

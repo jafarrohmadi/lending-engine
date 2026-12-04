@@ -8,6 +8,7 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/event"
 	"github.com/crediq/core/internal/pkg/core-engine/repository"
+	"github.com/crediq/core/pkg/util/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,7 +36,7 @@ func TestMapper_StatementIssued_KeepsThePayload(t *testing.T) {
 
 func TestMapper_DrawdownAuthorized_KeepsThePayload(t *testing.T) {
 	for _, amount := range []float64{400000, 1234.5, 0.01} {
-		evt := event.NewDrawdownAuthorized("dd-1", "card-1", "co-1", amount, "IDR")
+		evt := event.NewDrawdownAuthorized("dd-1", "card-1", "co-1", decimal.FromFloat(amount), "IDR")
 
 		out, err := integration.NewOutboxMapper(integration.DefaultMappers()...).MapEvent(evt)
 		require.NoError(t, err)

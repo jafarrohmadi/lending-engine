@@ -9,6 +9,7 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/event"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 // Two monthly installments of 500 principal + 100 interest, starting 1 Jan 2026.
@@ -51,8 +52,17 @@ func amountOf(t *testing.T, txns []entity.CreditTransaction, typ valueobject.Tra
 	return total
 }
 
-func near(t *testing.T, name string, got, want float64) {
+func near(t *testing.T, name string, gotAny any, want float64) {
 	t.Helper()
+	var got float64
+	switch v := gotAny.(type) {
+	case float64:
+		got = v
+	case decimal.Money:
+		got = v.InexactFloat64()
+	default:
+		t.Fatalf("near: unsupported %T", gotAny)
+	}
 	if math.Abs(got-want) > 0.00005 {
 		t.Errorf("%s: got %.4f, want %.4f", name, got, want)
 	}
@@ -67,7 +77,7 @@ func TestRecognizeEarnedInterest_DoesNotChangeWhatTheBorrowerOwes(t *testing.T) 
 			schedules := twoInstallments()
 			now := time.Date(2026, 1, 16, 1, 0, 0, 0, time.UTC) // day 15 of installment 1
 
-			txns := acc.RecognizeEarnedInterest(schedules, 0, now, "EOD")
+			txns := acc.RecognizeEarnedInterest(schedules, n(0), now, "EOD")
 
 			// Half of installment 1's interest is earned; the bill is untouched.
 			near(t, "recognised", amountOf(t, txns, valueobject.TransactionTypeInterestAccrual), 50)
@@ -88,13 +98,13 @@ func TestRecognizeEarnedInterest_PostsOnlyTheIncrease(t *testing.T) {
 	schedules := twoInstallments()
 	now := time.Date(2026, 1, 16, 1, 0, 0, 0, time.UTC)
 
-	if txns := acc.RecognizeEarnedInterest(schedules, 50, now, "EOD"); len(txns) != 0 {
+	if txns := acc.RecognizeEarnedInterest(schedules, n(50), now, "EOD"); len(txns) != 0 {
 		t.Fatalf("already recognised: expected nothing, got %+v", txns)
 	}
-	next := acc.RecognizeEarnedInterest(schedules, 50, now.AddDate(0, 0, 3), "EOD")
+	next := acc.RecognizeEarnedInterest(schedules, n(50), now.AddDate(0, 0, 3), "EOD")
 	near(t, "three more days", amountOf(t, next, valueobject.TransactionTypeInterestAccrual), 10)
 	// More recognised than earned (an account accrued under the old rule) posts nothing.
-	if txns := acc.RecognizeEarnedInterest(schedules, 500, now, "EOD"); len(txns) != 0 {
+	if txns := acc.RecognizeEarnedInterest(schedules, n(500), now, "EOD"); len(txns) != 0 {
 		t.Fatalf("over-recognised: expected nothing, got %+v", txns)
 	}
 }
@@ -103,7 +113,7 @@ func TestRecognizeEarnedInterest_StopsInDefaultAndFrozen(t *testing.T) {
 	for _, st := range []valueobject.AccountState{valueobject.AccountStateDefault, valueobject.AccountStateFrozen} {
 		acc := loan(valueobject.InterestTypeFlat)
 		acc.State = st
-		if txns := acc.RecognizeEarnedInterest(twoInstallments(), 0, time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), "EOD"); len(txns) != 0 {
+		if txns := acc.RecognizeEarnedInterest(twoInstallments(), n(0), time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC), "EOD"); len(txns) != 0 {
 			t.Errorf("%s: expected no recognition, got %+v", st, txns)
 		}
 	}
@@ -130,7 +140,7 @@ func TestEarlySettlementQuote_CountsInterestAlreadyPaid(t *testing.T) {
 	acc := loan(valueobject.InterestTypeFlat)
 	schedules := twoInstallments()
 	// Installment 1 fully paid; we are 6 days into installment 2.
-	schedules[0].RecordAllocation(500, 100, 0, 0)
+	schedules[0].RecordAllocation(n(500), n(100), n(0), n(0))
 	schedules[0].State = valueobject.ScheduleStatePaid
 	acc.EodBalancePrincipal = "500.0000"
 	now := time.Date(2026, 2, 6, 9, 0, 0, 0, time.UTC)
@@ -149,7 +159,7 @@ func TestExecuteEarlySettlement_MatchesTheQuoteAndKeepsTheLedgerWhole(t *testing
 	_, _, _, _, _, quote := acc.GenerateEarlySettlementQuote(schedules, now)
 
 	// 40 of the 50 earned were recognised by EOD runs; settlement recognises the rest.
-	txns, err := acc.ExecuteEarlySettlement(schedules, now, 40, "u1")
+	txns, err := acc.ExecuteEarlySettlement(schedules, now, n(40), "u1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +168,7 @@ func TestExecuteEarlySettlement_MatchesTheQuoteAndKeepsTheLedgerWhole(t *testing
 		amountOf(t, txns, valueobject.TransactionTypeRepaymentInterest) +
 		amountOf(t, txns, valueobject.TransactionTypeRepaymentFee) +
 		amountOf(t, txns, valueobject.TransactionTypeRepaymentPenalty)
-	near(t, "repaid equals quote", repaid, quote)
+	near(t, "repaid equals quote", repaid, quote.InexactFloat64())
 	near(t, "interest repaid", amountOf(t, txns, valueobject.TransactionTypeRepaymentInterest), 50)
 	near(t, "catch-up recognition", amountOf(t, txns, valueobject.TransactionTypeInterestAccrual), 10)
 
@@ -187,7 +197,7 @@ func defaultedLoan() (*CreditAccount, []entity.InstallmentSchedule) {
 	schedules[0].DuePenaltyAmt = "30.0000"
 	schedules[0].DueFeeAmt = "5.0000"
 	// 40 of installment 1's interest was paid.
-	schedules[0].RecordAllocation(0, 40, 0, 0)
+	schedules[0].RecordAllocation(n(0), n(40), n(0), n(0))
 	return acc, schedules
 }
 
@@ -196,7 +206,7 @@ func TestWriteOff_ClearsAllOutstandingAndBooksWhatTheLedgerHolds(t *testing.T) {
 	now := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 
 	// The ledger recognised 150 of interest; 40 was paid, so 110 is still receivable.
-	txns, err := acc.WriteOff(schedules, nil, 150, now)
+	txns, err := acc.WriteOff(schedules, nil, n(150), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +255,7 @@ func TestWriteOff_JournalsPrincipalAndInterestOnly(t *testing.T) {
 	acc.GLBadDebtExpenseCode, acc.GLPrincipalPortfolioCode, acc.GLInterestReceivableCode = "5001", "1201", "1202"
 	acc.GLPenaltyIncomeCode, acc.GLFeeIncomeCode, acc.GLCashAccountCode = "4002", "4003", "1001"
 
-	txns, err := acc.WriteOff(schedules, nil, 150, time.Now())
+	txns, err := acc.WriteOff(schedules, nil, n(150), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +278,7 @@ func TestWriteOff_JournalsPrincipalAndInterestOnly(t *testing.T) {
 
 func TestWriteOff_NothingRecognisedMeansNoInterestWriteOff(t *testing.T) {
 	acc, schedules := defaultedLoan()
-	txns, err := acc.WriteOff(schedules, nil, 40, time.Now()) // recognised equals paid
+	txns, err := acc.WriteOff(schedules, nil, n(40), time.Now()) // recognised equals paid
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +290,7 @@ func TestWriteOff_NothingRecognisedMeansNoInterestWriteOff(t *testing.T) {
 func TestWriteOff_RefusedOutsideDefault(t *testing.T) {
 	acc, schedules := defaultedLoan()
 	acc.State = valueobject.AccountStateActive
-	if _, err := acc.WriteOff(schedules, nil, 0, time.Now()); err == nil {
+	if _, err := acc.WriteOff(schedules, nil, n(0), time.Now()); err == nil {
 		t.Fatal("expected an error")
 	}
 	if acc.EodBalancePrincipal != "1000.0000" {
@@ -292,7 +302,7 @@ func TestCheckForWriteOff_UsesTheSameRules(t *testing.T) {
 	acc, schedules := defaultedLoan()
 	acc.DefaultDPDThreshold, acc.DaysInArrears = 90, 270
 
-	txns, ok := acc.CheckForWriteOff(schedules, nil, 150, time.Now())
+	txns, ok := acc.CheckForWriteOff(schedules, nil, n(150), time.Now())
 	if !ok {
 		t.Fatal("expected automatic write-off")
 	}
@@ -315,7 +325,7 @@ func TestWriteOff_StatementAccount(t *testing.T) {
 		DuePrincipalAmt: "800.0000", DueInterestAmt: "25.0000", DuePenaltyAmt: "10.0000", DueFeeAmt: "0.0000",
 	}}
 
-	txns, err := acc.WriteOff(nil, statements, 40, time.Now()) // 40 recognised, 15 paid
+	txns, err := acc.WriteOff(nil, statements, n(40), time.Now()) // 40 recognised, 15 paid
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,6 +351,32 @@ func assertLines(t *testing.T, entry *entity.JournalEntry, debit, credit string)
 		}
 		if l.GLAccountCode != want {
 			t.Errorf("%s line on %s, want %s", l.EntryType, l.GLAccountCode, want)
+		}
+	}
+}
+
+// Property (requirement 2.4): penalty accrual never takes interest + penalty above the OJK cap.
+// Scheduled interest is fixed at disbursement and is not capped here (see findings), so the bound
+// is max(cap, scheduled interest).
+func TestAccruePenalty_NeverExceedsTheCap(t *testing.T) {
+	for _, capPct := range []string{"0.05", "0.1", "0.25", "1.0"} {
+		for _, rate := range []string{"0.001", "0.01", "0.05"} {
+			acc := loan(valueobject.InterestTypeFlat)
+			acc.EnableInterestPenaltyCap, acc.InterestPenaltyCapPercentage, acc.PenaltyRate = true, capPct, rate
+			schedules := twoInstallments()
+			acc.UpdateDueAmounts(schedules)
+			capAmount := decimal.MustParse(acc.OriginalPrincipal).Mul(decimal.MustParse(capPct))
+			bound := decimal.Max(capAmount, decimal.MustParse(acc.DueInterest))
+			for d := 0; d < 400; d++ {
+				now := time.Date(2026, 2, 1, 6, 0, 0, 0, time.UTC).AddDate(0, 0, d)
+				acc.LateDetection(schedules, now)
+				acc.AccruePenalty(schedules, now, "u", "eod")
+				acc.UpdateDueAmounts(schedules)
+				total := decimal.Sum(decimal.MustParse(acc.DueInterest), decimal.MustParse(acc.DuePenalty), decimal.MustParse(acc.PaidInterest), decimal.MustParse(acc.PaidPenalty))
+				if total.GreaterThan(bound) {
+					t.Fatalf("cap %s rate %s day %d: interest+penalty %s exceeds %s", capPct, rate, d, total, bound)
+				}
+			}
 		}
 	}
 }

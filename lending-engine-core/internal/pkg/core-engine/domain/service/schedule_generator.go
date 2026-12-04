@@ -3,224 +3,10 @@ package service
 import (
 	"fmt"
 	"math"
-	"strconv"
 	"time"
 
-	"github.com/crediq/core/internal/pkg/core-engine/analysis"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
-	"github.com/oklog/ulid/v2"
-
-	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 )
-
-const decimalZero = "0.0000"
-
-// ScheduleParams holds all configuration needed to project a repayment schedule.
-// It is a pure-data struct — no methods, no DB, no account state.
-type ScheduleParams struct {
-	// Identity
-	CompanyID string
-	AccountID string
-
-	// Loan parameters
-	Principal          float64
-	InterestRate       float64 // annual rate, e.g. 0.12 for 12%
-	InterestType       string  // "FLAT" or "DECLINING_BALANCE"
-	Installments       int
-	PeriodUnit         string // "DAY", "WEEK", "MONTH", "YEAR"
-	DaysInYear         string // "360", "365", or "ACTUAL"
-	RepaymentStructure string // "STATEMENT_BASED" skips generation
-
-	// Timing
-	StartDate time.Time
-
-	// Tiered Rate Schedule
-	RateSchedule []analysis.RateScheduleItem
-}
-
-// GenerateSchedules is a pure domain function that projects an installment
-// repayment schedule from the given parameters.
-//
-// It returns an empty slice for STATEMENT_BASED accounts (revolving credit)
-// because those generate statements per billing cycle instead.
-//
-// The function itself has no side effects and does not touch any database.
-func GenerateSchedules(p ScheduleParams) []entity.InstallmentSchedule {
-	if p.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
-		return nil
-	}
-
-	installments := p.Installments
-	if installments <= 0 {
-		installments = 1
-	}
-
-	daysInYear := ResolveDaysInYear(p.DaysInYear, p.StartDate)
-
-	var principalAmts, interestAmts []float64
-
-	if len(p.RateSchedule) > 0 {
-		principalAmts, interestAmts = decliningBalanceTieredAmortization(p.Principal, installments, p.PeriodUnit, daysInYear, p.RateSchedule)
-	} else {
-		switch p.InterestType {
-		case string(valueobject.InterestTypeFlat):
-			principalAmts, interestAmts = flatAmortization(p.Principal, p.InterestRate, float64(installments), p.PeriodUnit, daysInYear)
-		default: // "DECLINING_BALANCE" and anything else
-			principalAmts, interestAmts = decliningBalanceAmortization(p.Principal, p.InterestRate, installments, p.PeriodUnit, daysInYear)
-		}
-	}
-
-	return buildScheduleSlice(p.CompanyID, p.AccountID, principalAmts, interestAmts, p.PeriodUnit, p.StartDate, installments)
-}
-
-// ResolveDaysInYear converts the DaysInYear config string to a float.
-func ResolveDaysInYear(cfg string, ref time.Time) float64 {
-	switch cfg {
-	case string(valueobject.DaysInYear360):
-		return 360.0
-	case string(valueobject.DaysInYearActual):
-		return float64(time.Date(ref.Year(), 12, 31, 0, 0, 0, 0, time.UTC).YearDay())
-	default:
-		return 365.0
-	}
-}
-
-// periodRate converts the annual interest rate to a per-period rate.
-func periodRate(annualRate float64, periodUnit string, daysInYear float64) float64 {
-	switch periodUnit {
-	case string(valueobject.PeriodMonth), string(valueobject.PeriodMonths):
-		return annualRate / 12.0
-	case string(valueobject.PeriodWeek), string(valueobject.PeriodWeeks):
-		return annualRate / 52.0
-	case string(valueobject.PeriodDay), string(valueobject.PeriodDays):
-		return annualRate / daysInYear
-	default:
-		return annualRate / 12.0 // default monthly
-	}
-}
-
-// flatAmortization computes equal principal + flat interest installments.
-func flatAmortization(principal, rate, installments float64, periodUnit string, daysInYear float64) ([]float64, []float64) {
-	tenorDays := installments
-	switch periodUnit {
-	case string(valueobject.PeriodMonth), string(valueobject.PeriodMonths):
-		tenorDays *= 30.0
-	case string(valueobject.PeriodWeek), string(valueobject.PeriodWeeks):
-		tenorDays *= 7.0
-	case string(valueobject.PeriodYear), string(valueobject.PeriodYears):
-		tenorDays *= daysInYear
-	}
-
-	totalInterest := principal * rate * (tenorDays / daysInYear)
-	perInstallment := int(installments)
-
-	installmentPrincipal := principal / float64(perInstallment)
-	installmentInterest := totalInterest / float64(perInstallment)
-
-	principals := make([]float64, perInstallment)
-	interests := make([]float64, perInstallment)
-	for i := range principals {
-		principals[i] = installmentPrincipal
-		interests[i] = installmentInterest
-	}
-	return principals, interests
-}
-
-// decliningBalanceAmortization computes annuity (PMT) installments.
-func decliningBalanceAmortization(principal, annualRate float64, installments int, periodUnit string, daysInYear float64) ([]float64, []float64) {
-	pr := periodRate(annualRate, periodUnit, daysInYear)
-
-	pmt := 0.0
-	if pr > 0 {
-		pmt = (principal * pr) / (1 - math.Pow(1+pr, -float64(installments)))
-	} else {
-		pmt = principal / float64(installments)
-	}
-
-	principals := make([]float64, installments)
-	interests := make([]float64, installments)
-	outstanding := principal
-
-	for i := 0; i < installments; i++ {
-		interestForPeriod := outstanding * pr
-		principalForPeriod := pmt - interestForPeriod
-
-		// Last installment absorbs rounding residual
-		if i == installments-1 {
-			principalForPeriod = outstanding
-		}
-
-		principals[i] = principalForPeriod
-		interests[i] = interestForPeriod
-		outstanding -= principalForPeriod
-	}
-	return principals, interests
-}
-
-// buildScheduleSlice assembles the entity.InstallmentSchedule entities from projected amounts.
-func buildScheduleSlice(
-	companyID, accountID string,
-	principals, interests []float64,
-	periodUnit string,
-	startDate time.Time,
-	installments int,
-) []entity.InstallmentSchedule {
-	schedules := make([]entity.InstallmentSchedule, 0, installments)
-	origStart := startDate
-	// origDay anchors the disbursement day-of-month so that advancePeriod always
-	// adds i months from the SAME origin, preventing drift after short months
-	// (e.g. a disbursement on 31 Aug would previously land on 28 Feb and then
-	// shift to 28 Mar instead of 31 Mar for the next instalment).
-	origDay := origStart.Day()
-
-	for i := 1; i <= installments; i++ {
-		// Always compute due date from origStart (with the stable origDay anchor)
-		// rather than from the previous dueDate, which may have been clamped to
-		// a shorter month.
-		dueDate := advancePeriodAnchored(origStart, origDay, i, periodUnit)
-		dueDate = time.Date(dueDate.Year(), dueDate.Month(), dueDate.Day(), 23, 59, 59, 0, dueDate.Location())
-
-		// schedStart is the start of the period window for this instalment:
-		// instalment 1 starts from origStart, subsequent ones from previous due day.
-		var periodStart time.Time
-		if i == 1 {
-			periodStart = origStart
-		} else {
-			prev := advancePeriodAnchored(origStart, origDay, i-1, periodUnit)
-			periodStart = prev
-		}
-		schedStart := time.Date(periodStart.Year(), periodStart.Month(), periodStart.Day(), 0, 0, 0, 0, origStart.Location())
-
-		prinStr := strconv.FormatFloat(principals[i-1], 'f', 4, 64)
-		intStr := strconv.FormatFloat(interests[i-1], 'f', 4, 64)
-
-		schedules = append(schedules, entity.InstallmentSchedule{
-			ID:                   ulid.Make().String(),
-			CompanyID:            companyID,
-			AccountID:            accountID,
-			InstallmentNumber:    i,
-			DueDate:              dueDate,
-			OriginalDueDate:      dueDate,
-			StartDate:            &schedStart,
-			State:                valueobject.ScheduleStatePending,
-			ExpectedPrincipalAmt: prinStr,
-			ExpectedInterestAmt:  intStr,
-			ExpectedFeeAmt:       decimalZero,
-			ExpectedPenaltyAmt:   decimalZero,
-			DuePrincipalAmt:      prinStr,
-			DueInterestAmt:       intStr,
-			DueFeeAmt:            decimalZero,
-			DuePenaltyAmt:        decimalZero,
-			PaidPrincipalAmt:     decimalZero,
-			PaidInterestAmt:      decimalZero,
-			PaidFeeAmt:           decimalZero,
-			PaidPenaltyAmt:       decimalZero,
-			CreatedAt:            time.Now(),
-			UpdatedAt:            time.Now(),
-		})
-	}
-	return schedules
-}
 
 // advancePeriodAnchored adds i periods from origin, but always uses anchorDay as the
 // target day-of-month so the date never drifts after a short month (e.g. February).
@@ -321,7 +107,7 @@ func SolveMaxPrincipal(monthlyIncome, existingDebt, targetDBRPercent, rate float
 		return targetPMT / factor
 
 	default: // "DECLINING_BALANCE"
-		pr := periodRate(rate, periodUnit, daysInYear)
+		pr := floatPeriodRate(rate, periodUnit, daysInYear)
 		if pr > 0 {
 			// PMT = (principal * pr) / (1 - (1 + pr)^(-tenor))
 			// principal = targetPMT * (1 - (1 + pr)^(-tenor)) / pr
@@ -361,7 +147,7 @@ func SolveMaxTenor(principal, monthlyIncome, existingDebt, targetDBRPercent, rat
 		minTenor = int(math.Ceil(tenorFloat))
 
 	default: // "DECLINING_BALANCE"
-		pr := periodRate(rate, periodUnit, daysInYear)
+		pr := floatPeriodRate(rate, periodUnit, daysInYear)
 		if pr > 0 {
 			// Interest portion alone must be less than targetPMT
 			if principal*pr >= targetPMT {
@@ -408,7 +194,7 @@ func SolveMaxRateIncrease(principal, monthlyIncome, existingDebt, targetDBRPerce
 			totalInterest := principal * rate * (float64(tenor) * 30.0 / daysInYear)
 			return (principal + totalInterest) / float64(tenor)
 		}
-		pr := periodRate(rate, periodUnit, daysInYear)
+		pr := floatPeriodRate(rate, periodUnit, daysInYear)
 		if pr > 0 {
 			return (principal * pr) / (1.0 - math.Pow(1.0+pr, -float64(tenor)))
 		}
@@ -466,68 +252,16 @@ func SolveMaxRateIncrease(principal, monthlyIncome, existingDebt, targetDBRPerce
 	return increase, nil
 }
 
-
-func decliningBalanceTieredAmortization(
-	principal float64,
-	installments int,
-	periodUnit string,
-	daysInYear float64,
-	schedule []analysis.RateScheduleItem,
-) ([]float64, []float64) {
-	principals := make([]float64, installments)
-	interests := make([]float64, installments)
-
-	outstanding := principal
-
-	currentTierIdx := 0
-	tierStartInstallment := 1
-	var currentPMT float64
-	var currentPeriodRate float64
-
-	for i := 1; i <= installments; i++ {
-		isNewTier := false
-		if i == 1 {
-			isNewTier = true
-		} else {
-			if currentTierIdx < len(schedule)-1 {
-				tierLimit := 0
-				for t := 0; t <= currentTierIdx; t++ {
-					tierLimit += *schedule[t].DurationMonths
-				}
-				if i > tierLimit {
-					currentTierIdx++
-					tierStartInstallment = i
-					isNewTier = true
-				}
-			}
-		}
-
-		if isNewTier {
-			rateVal, _ := strconv.ParseFloat(schedule[currentTierIdx].Rate, 64)
-			currentPeriodRate = periodRate(rateVal, periodUnit, daysInYear)
-
-			tierRemainingInstallments := installments - tierStartInstallment + 1
-
-			if currentPeriodRate > 0 {
-				currentPMT = (outstanding * currentPeriodRate) / (1.0 - math.Pow(1.0+currentPeriodRate, -float64(tierRemainingInstallments)))
-			} else {
-				currentPMT = outstanding / float64(tierRemainingInstallments)
-			}
-		}
-
-		interestForPeriod := outstanding * currentPeriodRate
-		principalForPeriod := currentPMT - interestForPeriod
-
-		if i == installments {
-			principalForPeriod = outstanding
-			interestForPeriod = outstanding * currentPeriodRate
-		}
-
-		principals[i-1] = principalForPeriod
-		interests[i-1] = interestForPeriod
-		outstanding -= principalForPeriod
+// floatPeriodRate converts an annual rate to a per-period rate for the DBR solvers below. They are
+// what-if math for the public calculators, not stored money, and stay in float64 (see the guard
+// allowlist).
+func floatPeriodRate(annualRate float64, periodUnit string, daysInYear float64) float64 {
+	switch periodUnit {
+	case string(valueobject.PeriodWeek), string(valueobject.PeriodWeeks):
+		return annualRate / 52.0
+	case string(valueobject.PeriodDay), string(valueobject.PeriodDays):
+		return annualRate / daysInYear
+	default:
+		return annualRate / 12.0
 	}
-
-	return principals, interests
 }
-

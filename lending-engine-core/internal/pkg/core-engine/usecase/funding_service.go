@@ -19,8 +19,8 @@ import (
 // See: internal/pkg/core-engine/model/aggregate/funding_allocator.go
 
 // WireDisbursementFunding splits disbursement amount proportionally across active funding sources
-func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, account *aggregate.CreditAccount, amount float64) error {
-	if amount <= 0 {
+func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, account *aggregate.CreditAccount, amount decimal.Money) error {
+	if !amount.IsPositive() {
 		return nil
 	}
 
@@ -34,15 +34,13 @@ func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, acc
 	}
 
 	// 2. Extract limits and calculate total limit
-	limits := make([]float64, len(sources))
-	totalLimit := 0.0
+	limits := make([]decimal.Money, len(sources))
 	for i, s := range sources {
-		lim := decimal.ParseDecimal(s.TotalFacilityLimit)
-		limits[i] = lim
-		totalLimit += lim
+		limits[i] = decimal.ParseOrZero(s.TotalFacilityLimit)
 	}
+	totalLimit := decimal.Sum(limits...)
 
-	if totalLimit == 0 {
+	if totalLimit.IsZero() {
 		return fmt.Errorf("total facility limit of registered funding sources is zero")
 	}
 
@@ -61,38 +59,31 @@ func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, acc
 		allocMap[existingAllocs[i].FundingSourceID] = &existingAllocs[i]
 	}
 
+	// Total allocated to the account once this disbursement is added: what was allocated before
+	// plus the new parts. (The old code re-read allocations it had already updated in this loop
+	// and counted their new part twice.)
+	totalAfter := decimal.Sum(allocatedAmounts...)
+	for i := range existingAllocs {
+		totalAfter = totalAfter.Add(decimal.ParseOrZero(existingAllocs[i].AllocatedAmount))
+	}
+
 	for i, s := range sources {
-		allocPct := limits[i] / totalLimit
+		allocPct := decimal.Div(limits[i], totalLimit)
 		allocAmt := allocatedAmounts[i]
 
 		if existing, ok := allocMap[s.ID]; ok {
 			// Update existing allocation
-			currAllocAmt := decimal.ParseDecimal(existing.AllocatedAmount)
-			newAllocAmt := currAllocAmt + allocAmt
-			existing.AllocatedAmount = decimal.FormatDecimal(newAllocAmt)
+			currAllocAmt := decimal.ParseOrZero(existing.AllocatedAmount)
+			newAllocAmt := currAllocAmt.Add(allocAmt)
+			existing.AllocatedAmount = decimal.Format(newAllocAmt)
 			existing.UpdatedAt = time.Now()
 
-			// Recalculate allocation percentage
-			// Wait, let's keep the percentage or update it based on the new total across all allocations
-			// Let's compute the new total allocated amount for the account
-			totalAllocAmt := 0.0
-			for j, src := range sources {
-				currShare := 0.0
-				if extAlloc, ok2 := allocMap[src.ID]; ok2 {
-					currShare = decimal.ParseDecimal(extAlloc.AllocatedAmount)
-				}
-				if j == i {
-					currShare += allocAmt
-				} else {
-					// Add the new share if it is not yet updated
-					currShare += allocatedAmounts[j]
-				}
-				totalAllocAmt += currShare
-			}
-			if totalAllocAmt > 0 {
-				existing.AllocationPercentage = decimal.FormatDecimal((currAllocAmt + allocAmt) / totalAllocAmt)
+			// This source's share of the account's total allocation after this disbursement.
+			totalAllocAmt := totalAfter
+			if totalAllocAmt.IsPositive() {
+				existing.AllocationPercentage = decimal.Format(decimal.Div(newAllocAmt, totalAllocAmt))
 			} else {
-				existing.AllocationPercentage = decimal.FormatDecimal(allocPct)
+				existing.AllocationPercentage = decimal.Format(allocPct)
 			}
 
 			if err := uow.FundingRepo().UpdateAllocation(ctx, existing); err != nil {
@@ -105,8 +96,8 @@ func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, acc
 				CompanyID:            account.CompanyID,
 				AccountID:            account.ID,
 				FundingSourceID:      s.ID,
-				AllocationPercentage: decimal.FormatDecimal(allocPct),
-				AllocatedAmount:      decimal.FormatDecimal(allocAmt),
+				AllocationPercentage: decimal.Format(allocPct),
+				AllocatedAmount:      decimal.Format(allocAmt),
 				Status:               valueobject.AllocationStatusActive,
 				CreatedAt:            time.Now(),
 				UpdatedAt:            time.Now(),
@@ -129,8 +120,8 @@ func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, acc
 }
 
 // WireRepaymentFunding splits repayment principal amount proportionally across allocations
-func WireRepaymentFunding(ctx context.Context, uow repository.UnitOfWork, account *aggregate.CreditAccount, principalAmount float64) error {
-	if principalAmount <= 0 {
+func WireRepaymentFunding(ctx context.Context, uow repository.UnitOfWork, account *aggregate.CreditAccount, principalAmount decimal.Money) error {
+	if !principalAmount.IsPositive() {
 		return nil
 	}
 
@@ -144,18 +135,18 @@ func WireRepaymentFunding(ctx context.Context, uow repository.UnitOfWork, accoun
 	}
 
 	// 2. Calculate total allocated amount to get the proportion of each allocation
-	totalAllocated := 0.0
+	totalAllocated := decimal.Zero()
 	for _, a := range allocs {
-		totalAllocated += decimal.ParseDecimal(a.AllocatedAmount)
+		totalAllocated = totalAllocated.Add(decimal.ParseOrZero(a.AllocatedAmount))
 	}
 
 	// 3. Determine the weights and distribute the principal repayment amount
-	weights := make([]float64, len(allocs))
+	weights := make([]decimal.Money, len(allocs))
 	for i, a := range allocs {
-		if totalAllocated > 0 {
-			weights[i] = decimal.ParseDecimal(a.AllocatedAmount)
+		if totalAllocated.IsPositive() {
+			weights[i] = decimal.ParseOrZero(a.AllocatedAmount)
 		} else {
-			weights[i] = decimal.ParseDecimal(a.AllocationPercentage)
+			weights[i] = decimal.ParseOrZero(a.AllocationPercentage)
 		}
 	}
 
@@ -164,7 +155,7 @@ func WireRepaymentFunding(ctx context.Context, uow repository.UnitOfWork, accoun
 	// 4. Update each allocation and its funding source
 	for i, a := range allocs {
 		repayAmt := repayAmounts[i]
-		if repayAmt == 0 {
+		if repayAmt.IsZero() {
 			continue
 		}
 
@@ -195,8 +186,8 @@ func WireRepaymentFunding(ctx context.Context, uow repository.UnitOfWork, accoun
 }
 
 // WireReversalFunding reverses the principal repayment split during payment reversals
-func WireReversalFunding(ctx context.Context, uow repository.UnitOfWork, account *aggregate.CreditAccount, principalReversed float64) error {
-	if principalReversed <= 0 {
+func WireReversalFunding(ctx context.Context, uow repository.UnitOfWork, account *aggregate.CreditAccount, principalReversed decimal.Money) error {
+	if !principalReversed.IsPositive() {
 		return nil
 	}
 
@@ -210,9 +201,9 @@ func WireReversalFunding(ctx context.Context, uow repository.UnitOfWork, account
 	}
 
 	// 2. We split the reversed principal proportionally based on their original allocation percentages
-	weights := make([]float64, len(allocs))
+	weights := make([]decimal.Money, len(allocs))
 	for i, a := range allocs {
-		weights[i] = decimal.ParseDecimal(a.AllocationPercentage)
+		weights[i] = decimal.ParseOrZero(a.AllocationPercentage)
 	}
 
 	revAmounts := service.DistributeAmount(principalReversed, weights)
@@ -220,7 +211,7 @@ func WireReversalFunding(ctx context.Context, uow repository.UnitOfWork, account
 	// 3. Update each allocation and its funding source
 	for i, a := range allocs {
 		revAmt := revAmounts[i]
-		if revAmt == 0 {
+		if revAmt.IsZero() {
 			continue
 		}
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/crediq/core/pkg/util/decimal"
 	"math"
 	"net/http"
 	"strconv"
@@ -27,10 +28,10 @@ func NewPublicCalculationController(uc usecase.PublicCalculationUsecase) *Public
 }
 
 type PublicCalculationRequest struct {
-	CreditProductID      string                     `json:"credit_product_id"`
-	Principal            string                     `json:"principal"`
-	TenorOverride        *int                       `json:"tenor_override"`
-	InterestRateOverride *string                    `json:"interest_rate_override"`
+	CreditProductID      string                      `json:"credit_product_id"`
+	Principal            string                      `json:"principal"`
+	TenorOverride        *int                        `json:"tenor_override"`
+	InterestRateOverride *string                     `json:"interest_rate_override"`
 	RateSchedule         []analysis.RateScheduleItem `json:"rate_schedule,omitempty"`
 
 	// Optional calculation fields
@@ -58,9 +59,9 @@ type PublicCalculationRequest struct {
 	MoveInTimeline     *string  `json:"move_in_timeline"`    // enum: LESS_THAN_6_MONTHS|6_12_MONTHS|MORE_THAN_12_MONTHS
 
 	// Refinancing parameters
-	RefinancingCurrentRate       *string `json:"refinancing_current_rate,omitempty"`
+	RefinancingCurrentRate        *string `json:"refinancing_current_rate,omitempty"`
 	RefinancingCurrentInstallment *string `json:"refinancing_current_installment,omitempty"`
-	RefinancingFeesPercent       *string `json:"refinancing_fees_percent,omitempty"`
+	RefinancingFeesPercent        *string `json:"refinancing_fees_percent,omitempty"`
 }
 
 type PublicCalculationScheduleItem struct {
@@ -104,7 +105,6 @@ type BreakingPointScenario struct {
 
 // ReferenceScenario removed per DL-025
 
-
 type RateSensitivityScenario struct {
 	RateIncrease string `json:"rate_increase"`
 	PMT          string `json:"pmt"`
@@ -127,12 +127,12 @@ type CombinedShockScenario struct {
 }
 
 type PublicCalculationStressTest struct {
-	BreakingPoint          *BreakingPointScenario          `json:"breaking_point,omitempty"`
-	RateSensitivity        []RateSensitivityScenario       `json:"rate_sensitivity,omitempty"`
-	IncomeShockScenario    *IncomeShockScenario            `json:"income_shock_scenario,omitempty"`
-	CombinedShockScenario  *CombinedShockScenario          `json:"combined_shock_scenario,omitempty"`
+	BreakingPoint          *BreakingPointScenario           `json:"breaking_point,omitempty"`
+	RateSensitivity        []RateSensitivityScenario        `json:"rate_sensitivity,omitempty"`
+	IncomeShockScenario    *IncomeShockScenario             `json:"income_shock_scenario,omitempty"`
+	CombinedShockScenario  *CombinedShockScenario           `json:"combined_shock_scenario,omitempty"`
 	HouseholdShockScenario *analysis.HouseholdShockScenario `json:"household_shock_scenario,omitempty"`
-	BasedOnTier            string                          `json:"based_on_tier"`
+	BasedOnTier            string                           `json:"based_on_tier"`
 	// backward compatibility
 	PMT        string `json:"pmt,omitempty"`
 	DBRPercent string `json:"dbr_percent,omitempty"`
@@ -543,8 +543,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 		baseParams := service.ScheduleParams{
 			CompanyID:          product.CompanyID,
 			AccountID:          "simulation-account",
-			Principal:          stressFloatingPrincipal,
-			InterestRate:       currentRateForSolver,
+			Principal:          decimal.FromFloat(stressFloatingPrincipal),
+			InterestRate:       decimal.FromFloat(currentRateForSolver),
 			InterestType:       product.InterestType,
 			Installments:       stressFloatingTenor,
 			PeriodUnit:         product.RepaymentPeriodUnit,
@@ -564,8 +564,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 		bpParams := service.ScheduleParams{
 			CompanyID:          product.CompanyID,
 			AccountID:          "simulation-account",
-			Principal:          stressFloatingPrincipal,
-			InterestRate:       currentRateForSolver + rateIncreaseForCombined,
+			Principal:          decimal.FromFloat(stressFloatingPrincipal),
+			InterestRate:       decimal.FromFloat(currentRateForSolver + rateIncreaseForCombined),
 			InterestType:       product.InterestType,
 			Installments:       stressFloatingTenor,
 			PeriodUnit:         product.RepaymentPeriodUnit,
@@ -651,7 +651,7 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 	// 3. Decision Options Generation
 	decisionOptions := []PublicCalculationDecisionOption{}
 	if dbr > 30.0 && thp > 0 {
-		targetPMT := (30.0 / 100.0) * thp - emd
+		targetPMT := (30.0/100.0)*thp - emd
 		if targetPMT > 0 {
 			if !isTiered {
 				// Option a: increase_down_payment
@@ -662,8 +662,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 						dpParams := service.ScheduleParams{
 							CompanyID:          product.CompanyID,
 							AccountID:          "simulation-account",
-							Principal:          maxPr,
-							InterestRate:       interestRate,
+							Principal:          decimal.FromFloat(maxPr),
+							InterestRate:       decimal.FromFloat(interestRate),
 							InterestType:       product.InterestType,
 							Installments:       tenor,
 							PeriodUnit:         product.RepaymentPeriodUnit,
@@ -712,8 +712,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 						hpParams := service.ScheduleParams{
 							CompanyID:          product.CompanyID,
 							AccountID:          "simulation-account",
-							Principal:          maxPr,
-							InterestRate:       interestRate,
+							Principal:          decimal.FromFloat(maxPr),
+							InterestRate:       decimal.FromFloat(interestRate),
 							InterestType:       product.InterestType,
 							Installments:       tenor,
 							PeriodUnit:         product.RepaymentPeriodUnit,
@@ -752,8 +752,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 					tParams := service.ScheduleParams{
 						CompanyID:          product.CompanyID,
 						AccountID:          "simulation-account",
-						Principal:          principal,
-						InterestRate:       interestRate,
+						Principal:          decimal.FromFloat(principal),
+						InterestRate:       decimal.FromFloat(interestRate),
 						InterestType:       product.InterestType,
 						Installments:       newTenor,
 						PeriodUnit:         product.RepaymentPeriodUnit,
@@ -789,8 +789,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 						balParams := service.ScheduleParams{
 							CompanyID:          product.CompanyID,
 							AccountID:          "simulation-account",
-							Principal:          newPrBal,
-							InterestRate:       interestRate,
+							Principal:          decimal.FromFloat(newPrBal),
+							InterestRate:       decimal.FromFloat(interestRate),
 							InterestType:       product.InterestType,
 							Installments:       newTenorBal,
 							PeriodUnit:         product.RepaymentPeriodUnit,
@@ -862,8 +862,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 						newParams := service.ScheduleParams{
 							CompanyID:          product.CompanyID,
 							AccountID:          "simulation-account",
-							Principal:          newPrincipal,
-							InterestRate:       interestRate,
+							Principal:          decimal.FromFloat(newPrincipal),
+							InterestRate:       decimal.FromFloat(interestRate),
 							InterestType:       product.InterestType,
 							Installments:       tenor,
 							PeriodUnit:         product.RepaymentPeriodUnit,
@@ -945,8 +945,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 					tParams := service.ScheduleParams{
 						CompanyID:          product.CompanyID,
 						AccountID:          "simulation-account",
-						Principal:          principal,
-						InterestRate:       interestRate,
+						Principal:          decimal.FromFloat(principal),
+						InterestRate:       decimal.FromFloat(interestRate),
 						InterestType:       product.InterestType,
 						Installments:       nt,
 						PeriodUnit:         product.RepaymentPeriodUnit,
@@ -998,8 +998,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 					tParams := service.ScheduleParams{
 						CompanyID:          product.CompanyID,
 						AccountID:          "simulation-account",
-						Principal:          principal,
-						InterestRate:       interestRate,
+						Principal:          decimal.FromFloat(principal),
+						InterestRate:       decimal.FromFloat(interestRate),
 						InterestType:       product.InterestType,
 						Installments:       nt,
 						PeriodUnit:         product.RepaymentPeriodUnit,
@@ -1026,8 +1026,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 					tParams := service.ScheduleParams{
 						CompanyID:          product.CompanyID,
 						AccountID:          "simulation-account",
-						Principal:          principal,
-						InterestRate:       interestRate,
+						Principal:          decimal.FromFloat(principal),
+						InterestRate:       decimal.FromFloat(interestRate),
 						InterestType:       product.InterestType,
 						Installments:       newTenorBal,
 						PeriodUnit:         product.RepaymentPeriodUnit,
@@ -1049,8 +1049,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 								newParams := service.ScheduleParams{
 									CompanyID:          product.CompanyID,
 									AccountID:          "simulation-account",
-									Principal:          newPrBal,
-									InterestRate:       interestRate,
+									Principal:          decimal.FromFloat(newPrBal),
+									InterestRate:       decimal.FromFloat(interestRate),
 									InterestType:       product.InterestType,
 									Installments:       newTenorBal,
 									PeriodUnit:         product.RepaymentPeriodUnit,
@@ -1142,8 +1142,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 			zeroDPParams := service.ScheduleParams{
 				CompanyID:          product.CompanyID,
 				AccountID:          "simulation-account",
-				Principal:          newPrincipalZeroDP,
-				InterestRate:       interestRate,
+				Principal:          decimal.FromFloat(newPrincipalZeroDP),
+				InterestRate:       decimal.FromFloat(interestRate),
 				InterestType:       product.InterestType,
 				Installments:       tenor,
 				PeriodUnit:         product.RepaymentPeriodUnit,
@@ -1215,8 +1215,8 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 			shortParams := service.ScheduleParams{
 				CompanyID:          product.CompanyID,
 				AccountID:          "simulation-account",
-				Principal:          principal,
-				InterestRate:       interestRate,
+				Principal:          decimal.FromFloat(principal),
+				InterestRate:       decimal.FromFloat(interestRate),
 				InterestType:       product.InterestType,
 				Installments:       shorterTenor,
 				PeriodUnit:         product.RepaymentPeriodUnit,
@@ -1346,7 +1346,6 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 		advisoryNotes = analysis.GenerateAdvisoryNotes(req.HasEmergencyFund, soft, empType, incStab, req.Age, status, marital)
 	}
 
-
 	var refinancingAnalysis *RefinancingAnalysisResult
 	if loanCat == "KPR_REFINANCING" {
 		currentRate := 0.1100
@@ -1366,7 +1365,7 @@ func (c *PublicCalculationController) Handle(w http.ResponseWriter, r *http.Requ
 		if currentInstallment <= 0 {
 			monthlyRate := currentRate / 12.0
 			if monthlyRate > 0 {
-				pow := math.Pow(1.0 + monthlyRate, float64(tenor))
+				pow := math.Pow(1.0+monthlyRate, float64(tenor))
 				currentInstallment = principal * (monthlyRate * pow) / (pow - 1.0)
 			} else {
 				currentInstallment = principal / float64(tenor)
@@ -1537,10 +1536,10 @@ func buildPaymentSchedule(
 // It is a pure stateless computation: no DB access, no account IDs.
 func (c *PublicCalculationController) HandleSimulateExtraPayment(w http.ResponseWriter, r *http.Request) {
 	type requestBody struct {
-		Principal    string `json:"principal"`
-		Tenor        int    `json:"tenor"`
-		AnnualRate   string `json:"annual_rate"`
-		InterestType string `json:"interest_type"`
+		Principal     string `json:"principal"`
+		Tenor         int    `json:"tenor"`
+		AnnualRate    string `json:"annual_rate"`
+		InterestType  string `json:"interest_type"`
 		ExtraPayments []struct {
 			AtMonth int    `json:"at_month"`
 			Amount  string `json:"amount"`
@@ -1621,13 +1620,13 @@ func (c *PublicCalculationController) HandleSimulateExtraPayment(w http.Response
 // It is a pure stateless computation: no DB access, no account IDs.
 func (c *PublicCalculationController) HandleCompareTenors(w http.ResponseWriter, r *http.Request) {
 	type requestBody struct {
-		Principal           string                       `json:"principal"`
-		AnnualRate          string                       `json:"annual_rate"`
-		InterestType        string                       `json:"interest_type"`
-		Tenors              []int                        `json:"tenors"`
-		TakeHomePay         string                       `json:"take_home_pay"`
-		ExistingMonthlyDebt string                       `json:"existing_monthly_debt"`
-		LoanCategory        string                       `json:"loan_category"`
+		Principal           string                      `json:"principal"`
+		AnnualRate          string                      `json:"annual_rate"`
+		InterestType        string                      `json:"interest_type"`
+		Tenors              []int                       `json:"tenors"`
+		TakeHomePay         string                      `json:"take_home_pay"`
+		ExistingMonthlyDebt string                      `json:"existing_monthly_debt"`
+		LoanCategory        string                      `json:"loan_category"`
 		RateSchedule        []analysis.RateScheduleItem `json:"rate_schedule"`
 	}
 
@@ -1724,8 +1723,8 @@ func calculateStressTest(
 	bumpedParams := service.ScheduleParams{
 		CompanyID:          product.CompanyID,
 		AccountID:          "simulation-account",
-		Principal:          principal,
-		InterestRate:       baseRate + bumpRate,
+		Principal:          decimal.FromFloat(principal),
+		InterestRate:       decimal.FromFloat(baseRate + bumpRate),
 		InterestType:       product.InterestType,
 		Installments:       tenor,
 		PeriodUnit:         product.RepaymentPeriodUnit,
@@ -1754,4 +1753,3 @@ func calculateStressTest(
 		BasedOnTier: basedOnTier,
 	}
 }
-

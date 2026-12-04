@@ -3,11 +3,11 @@ package integration
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/event"
 	"github.com/crediq/core/internal/pkg/core-engine/repository"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 // IntegrationEventMapper maps a specific type of DomainEvent.
@@ -380,16 +380,16 @@ func (m *AccountRestructuredMapper) Map(de event.DomainEvent) (*repository.Outbo
 	}
 
 	payloadStruct := struct {
-		AccountID             string `json:"account_id"`
-		CompanyID             string `json:"company_id"`
-		OldTenor              int    `json:"old_tenor"`
-		NewTenor              int    `json:"new_tenor"`
-		OldRate               string `json:"old_rate"`
-		NewRate               string `json:"new_rate"`
+		AccountID              string `json:"account_id"`
+		CompanyID              string `json:"company_id"`
+		OldTenor               int    `json:"old_tenor"`
+		NewTenor               int    `json:"new_tenor"`
+		OldRate                string `json:"old_rate"`
+		NewRate                string `json:"new_rate"`
 		ReamortizationStrategy string `json:"reamortization_strategy"`
-		OldSchedulesCount     int    `json:"old_schedules_count"`
-		NewSchedulesCount     int    `json:"new_schedules_count"`
-		RestructuredAt        string `json:"restructured_at"`
+		OldSchedulesCount      int    `json:"old_schedules_count"`
+		NewSchedulesCount      int    `json:"new_schedules_count"`
+		RestructuredAt         string `json:"restructured_at"`
 	}{
 		AccountID:              e.AccountID,
 		CompanyID:              e.CompanyID,
@@ -482,16 +482,16 @@ func (m *DrawdownSettledMapper) Map(de event.DomainEvent) (*repository.OutboxEve
 	}
 
 	payloadStruct := struct {
-		DrawdownID    string  `json:"drawdown_id"`
-		TransactionID string  `json:"transaction_id"`
-		AccountID     string  `json:"account_id"`
-		Amount        float64 `json:"amount"`
-		Status        string  `json:"status"`
+		DrawdownID    string      `json:"drawdown_id"`
+		TransactionID string      `json:"transaction_id"`
+		AccountID     string      `json:"account_id"`
+		Amount        json.Number `json:"amount"`
+		Status        string      `json:"status"`
 	}{
 		DrawdownID:    e.DrawdownID,
 		TransactionID: e.TransactionID,
 		AccountID:     e.AccountID,
-		Amount:        e.Amount,
+		Amount:        json.Number(e.Amount.String()), // shortest form, as the float encoding gave
 		Status:        "SETTLED",
 	}
 
@@ -532,7 +532,7 @@ func (m *DrawdownAuthorizedMapper) Map(de event.DomainEvent) (*repository.Outbox
 	}{
 		DrawdownID: e.DrawdownID,
 		AccountID:  e.AccountID,
-		Amount:     json.Number(strconv.FormatFloat(e.Amount, 'f', 2, 64)),
+		Amount:     json.Number(decimal.FormatScale(e.Amount, 2)),
 		Status:     "AUTHORIZED",
 	}
 

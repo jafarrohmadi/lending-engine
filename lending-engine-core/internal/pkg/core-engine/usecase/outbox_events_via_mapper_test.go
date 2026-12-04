@@ -3,6 +3,7 @@ package usecase_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/crediq/core/pkg/util/decimal"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestDrawdownUsecase_Authorize_WritesOneAuthorizedEvent(t *testing.T) {
 	}).Return(nil)
 	h.drawdownRepo.On("Create", mock.Anything, mock.Anything).Return(nil)
 
-	id, err := h.usecase().Authorize(context.Background(), "card-1", 400000)
+	id, err := h.usecase().Authorize(context.Background(), "card-1", decimal.FromFloat(400000))
 	require.NoError(t, err)
 	require.NoError(t, h.closureErr)
 

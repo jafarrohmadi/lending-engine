@@ -260,9 +260,9 @@ func TestProcessStatementPayment(t *testing.T) {
 		}
 
 		// Pay 100.00. Order: Fees -> Penalties -> Interest -> Principal. Here, no fees/penalties, so interest gets paid first.
-		remaining, txns := acc.ProcessStatementPayment(statements, 100.0, "system", "Payment")
-		if remaining != 0.0 {
-			t.Errorf("expected remaining 0.0, got %f", remaining)
+		remaining, txns := acc.ProcessStatementPayment(statements, n(100.0), "system", "Payment")
+		if !remaining.IsZero() {
+			t.Errorf("expected remaining 0, got %s", remaining)
 		}
 
 		// Expected: 50.0 paid to Interest, 50.0 paid to Principal

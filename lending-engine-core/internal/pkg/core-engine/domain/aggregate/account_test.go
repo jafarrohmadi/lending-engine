@@ -516,7 +516,7 @@ func TestFrozenStateSemantics(t *testing.T) {
 	}
 
 	// 2. Verify interest/penalty accruals are skipped for frozen account
-	interestTxns := account.RecognizeEarnedInterest(schedules, 0, now, "EOD Interest Accrual")
+	interestTxns := account.RecognizeEarnedInterest(schedules, n(0), now, "EOD Interest Accrual")
 	if len(interestTxns) != 0 {
 		t.Errorf("expected no interest transactions for frozen account, got %d", len(interestTxns))
 	}
@@ -529,7 +529,7 @@ func TestFrozenStateSemantics(t *testing.T) {
 	// even if DPD exceeds threshold + 180 (90 + 180 = 270)
 	account.DaysPastDue = 300
 	account.DaysInArrears = 300
-	if _, ok := account.CheckForWriteOff(schedules, nil, 0, now); ok {
+	if _, ok := account.CheckForWriteOff(schedules, nil, n(0), now); ok {
 		t.Error("expected CheckForWriteOff to return false for frozen account")
 	}
 	if account.State != valueobject.AccountStateFrozen {
@@ -537,24 +537,24 @@ func TestFrozenStateSemantics(t *testing.T) {
 	}
 
 	// 4. Verify manual WriteOff fails on frozen account
-	_, err := account.WriteOff(schedules, nil, 0, now)
+	_, err := account.WriteOff(schedules, nil, n(0), now)
 	if err == nil {
 		t.Error("expected manual WriteOff to fail on frozen account, but it succeeded")
 	}
 
 	// 5. Verify manual WriteOff fails on active/in arrears accounts
 	activeAccount := &CreditAccount{State: valueobject.AccountStateActive}
-	if _, err := activeAccount.WriteOff(nil, nil, 0, now); err == nil {
+	if _, err := activeAccount.WriteOff(nil, nil, n(0), now); err == nil {
 		t.Error("expected manual WriteOff to fail on active account")
 	}
 	arrearsAccount := &CreditAccount{State: valueobject.AccountStateInArrears}
-	if _, err := arrearsAccount.WriteOff(nil, nil, 0, now); err == nil {
+	if _, err := arrearsAccount.WriteOff(nil, nil, n(0), now); err == nil {
 		t.Error("expected manual WriteOff to fail on in arrears account")
 	}
 
 	// 6. Verify manual WriteOff succeeds on DEFAULT account
 	defaultAccount := &CreditAccount{State: valueobject.AccountStateDefault}
-	if _, err := defaultAccount.WriteOff(nil, nil, 0, now); err != nil {
+	if _, err := defaultAccount.WriteOff(nil, nil, n(0), now); err != nil {
 		t.Errorf("expected manual WriteOff to succeed on default account, got err: %v", err)
 	}
 	if defaultAccount.State != valueobject.AccountStateWriteOff {

@@ -1,9 +1,9 @@
 package usecase_test
 
 import (
+	"context"
 	"errors"
 	"github.com/crediq/core/pkg/contextdecorator"
-	"context"
 	"testing"
 	"time"
 
@@ -23,9 +23,9 @@ func TestCalculateEODUsecase_Execute(t *testing.T) {
 	now := time.Date(2026, 7, 8, 10, 0, 0, 0, time.UTC)
 
 	tests := []struct {
-		name      string
+		name       string
 		setupMocks func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, txnRepo *mocks.TransactionRepository, scheduleRepo *mocks.ScheduleRepository, outboxRepo *mocks.OutboxRepository)
-		check     func(t *testing.T, err error)
+		check      func(t *testing.T, err error)
 	}{
 		{
 			name: "Execute - Success runs for all active accounts",
@@ -106,10 +106,10 @@ func TestCalculateEODUsecase_ExecuteForAccount(t *testing.T) {
 	now := time.Date(2026, 7, 8, 10, 0, 0, 0, time.UTC)
 
 	tests := []struct {
-		name      string
+		name       string
 		setupMocks func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, txnRepo *mocks.TransactionRepository, statementRepo *mocks.BillingStatementRepository, outboxRepo *mocks.OutboxRepository, account *aggregate.CreditAccount)
-		accountID string
-		check     func(t *testing.T, err error)
+		accountID  string
+		check      func(t *testing.T, err error)
 	}{
 		{
 			name: "ExecuteForAccount - Statement-based Success",

@@ -1,13 +1,17 @@
 package event
 
-import "time"
+import (
+	"time"
+
+	"github.com/crediq/core/pkg/util/decimal"
+)
 
 type DrawdownSettled struct {
 	DrawdownID    string
 	TransactionID string
 	AccountID     string
 	CompanyID     string
-	Amount        float64
+	Amount        decimal.Money
 	Currency      string
 	SettledAt     time.Time
 	occurredAt    time.Time
@@ -15,7 +19,7 @@ type DrawdownSettled struct {
 
 func NewDrawdownSettled(
 	drawdownID, transactionID, accountID, companyID string,
-	amount float64,
+	amount decimal.Money,
 	currency string,
 	settledAt time.Time,
 ) *DrawdownSettled {

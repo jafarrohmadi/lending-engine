@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 	"github.com/crediq/core/pkg/contextdecorator"
+	"github.com/crediq/core/pkg/util/decimal"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
@@ -108,7 +109,7 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 		// happens (disbursement, drawdown settlement, repayment, reversal, overpayment). EOD
 		// used to add the same movements again from the transaction log, which doubled every
 		// disbursement and statement repayment. It now only stamps the processing time.
-		account.UpdateEodBalance(0, now)
+		account.UpdateEodBalance(decimal.Zero(), now)
 
 		recognized := RecognizedInterest(txns)
 		var schedules []entity.InstallmentSchedule
@@ -167,7 +168,7 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 					return fmt.Errorf("failed to post journal entry: %w", err)
 				}
 			}
-			recognized += RecognizedInterest(allTxns)
+			recognized = recognized.Add(RecognizedInterest(allTxns))
 
 		} else {
 			schedules, err = uow.ScheduleRepo().ListByAccountID(ctx, account.ID)
@@ -198,7 +199,7 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 					return fmt.Errorf("failed to post journal entry: %w", err)
 				}
 			}
-			recognized += RecognizedInterest(allTxns)
+			recognized = recognized.Add(RecognizedInterest(allTxns))
 		}
 
 		account.CheckForDefault(now)
