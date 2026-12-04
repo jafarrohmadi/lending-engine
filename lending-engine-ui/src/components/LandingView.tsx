@@ -3,11 +3,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
-  Database,
-  Layers,
   Moon,
-  Server,
-  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
@@ -18,6 +14,33 @@ interface LandingViewProps {
   onToggleDark: () => void;
 }
 
+const ARCHITECTURE_SPECS = [
+  {
+    layer: '01 · Domain & State',
+    title: 'Go DDD / CQRS Core',
+    spec: 'INSTALLMENT_BASED · BULLET_REPAYMENT · STATEMENT_BASED',
+    detail: 'Deterministic state machines, FIFO repayment waterfall, restructure, and early settlement.',
+  },
+  {
+    layer: '02 · Ledger & Precision',
+    title: 'PostgreSQL 16 ACID',
+    spec: 'DECIMAL(20,4) · Deferred Balance Trigger',
+    detail: 'Immutable double-entry journals enforced in Go and at database commit (Σ DR = Σ CR).',
+  },
+  {
+    layer: '03 · Security & Tenancy',
+    title: 'JWT Auth + Fail-Closed RBAC',
+    spec: '4 Roles · Company Scoping · Idempotency',
+    detail: 'HS256 JWT with revocation store, anchored route policies, and PostgreSQL idempotency locks.',
+  },
+  {
+    layer: '04 · Async & Compliance',
+    title: 'RabbitMQ EOD + Outbox',
+    spec: 'eod.process + DLQ · Cost Cap',
+    detail: 'Per-account isolated EOD accrual, configurable interest/penalty cap, and signed webhooks.',
+  },
+];
+
 export const LandingView: React.FC<LandingViewProps> = ({
   onLaunchConsole,
   darkMode,
@@ -25,9 +48,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
 }) => {
   return (
     <div className="min-h-[100dvh] bg-[#F7F8FA] dark:bg-[#090A0F] text-[#0F172A] dark:text-slate-100 flex flex-col">
-      {/* Minimal Top Bar */}
+      {/* Top Bar */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0C0E14]/95 backdrop-blur border-b border-[#E5E7EB] dark:border-[#1E2230]">
-        <div className="max-w-5xl mx-auto h-14 px-5 flex items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto h-14 px-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <BrandMark className="w-7 h-7" />
             <span className="font-semibold text-sm tracking-tight">LendingEngine</span>
@@ -57,7 +80,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={onToggleDark}
-              className="w-8 h-8 rounded-md border border-[#E5E7EB] dark:border-[#242938] bg-white dark:bg-[#11131A] text-slate-500 dark:text-slate-300 flex items-center justify-center"
+              className="w-8 h-8 rounded-md border border-[#E5E7EB] dark:border-[#242938] bg-white dark:bg-[#11131A] text-slate-500 dark:text-slate-300 flex items-center justify-center hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
               aria-label="Toggle theme"
             >
               {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
@@ -74,128 +97,186 @@ export const LandingView: React.FC<LandingViewProps> = ({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-5 py-14 space-y-14">
-        {/* Hero */}
-        <section className="max-w-2xl space-y-5">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded border border-[#E5E7EB] dark:border-[#242938] bg-white dark:bg-[#11131A] text-[11px] font-mono text-slate-600 dark:text-slate-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Go · PostgreSQL · RabbitMQ · OpenAPI v1</span>
+      <main className="flex-1 max-w-6xl w-full mx-auto px-5 py-14 sm:py-16 space-y-20">
+        {/* Asymmetric Hero (7 / 5 split) */}
+        <section className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+              Product-Agnostic Lending Core · OpenAPI v1
+            </div>
+
+            <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.035em] leading-[1.06] text-[#0F172A] dark:text-white">
+              One deterministic ledger for every credit product.
+            </h1>
+
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-xl leading-relaxed">
+              Configure term loans, BNPL installments, bullet paylater, or revolving corporate cards from a single Go core—backed by exact decimal arithmetic and immutable double-entry journals.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                onClick={onLaunchConsole}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:hover:bg-slate-200 text-white dark:text-[#111827] text-sm font-semibold transition-colors"
+              >
+                <span>Open Operations Console</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <a
+                href="/docs"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#242938] hover:border-slate-400 dark:hover:border-slate-600 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                <span>API Reference</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
+              </a>
+            </div>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.03em] leading-[1.08]">
-            Core lending engine with double-entry ledger.
-          </h1>
-
-          <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400">
-            One deterministic financial skeleton powering Term Loans, BNPL, and Revolving Virtual Credit Cards.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <button
-              onClick={onLaunchConsole}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:hover:bg-slate-200 text-white dark:text-[#111827] text-sm font-semibold transition-colors"
-            >
-              <span>Open Operations Console</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <a
-              href="/docs"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#242938] hover:border-slate-400 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
-            >
-              <BookOpen className="w-4 h-4 text-[#2563EB]" />
-              <span>API Docs</span>
-              <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />
-            </a>
+          {/* Right: Real Double-Entry Ledger Artifact */}
+          <div className="lg:col-span-5">
+            <div className="rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] overflow-hidden shadow-sm">
+              <div className="px-4 py-3 border-b border-[#E5E7EB] dark:border-[#1E2230] flex items-center justify-between text-[11px] font-mono">
+                <span className="text-slate-500 dark:text-slate-400">JOURNAL_ENTRY · DISBURSEMENT</span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">BALANCED</span>
+              </div>
+              <div className="p-4 space-y-3 font-mono text-xs">
+                <div className="grid grid-cols-12 text-[10px] uppercase tracking-wider text-slate-400 pb-1 border-b border-[#E5E7EB]/70 dark:border-[#1E2230]">
+                  <span className="col-span-6">GL Account</span>
+                  <span className="col-span-3 text-right">Debit</span>
+                  <span className="col-span-3 text-right">Credit</span>
+                </div>
+                <div className="grid grid-cols-12 items-center tabular-nums">
+                  <span className="col-span-6 text-[#0F172A] dark:text-slate-200 truncate">1201-LOAN-PORTFOLIO</span>
+                  <span className="col-span-3 text-right font-semibold text-[#0F172A] dark:text-white">4,500,000.00</span>
+                  <span className="col-span-3 text-right text-slate-400">—</span>
+                </div>
+                <div className="grid grid-cols-12 items-center tabular-nums">
+                  <span className="col-span-6 text-[#0F172A] dark:text-slate-200 truncate">1001-CASH</span>
+                  <span className="col-span-3 text-right text-slate-400">—</span>
+                  <span className="col-span-3 text-right font-semibold text-[#0F172A] dark:text-white">4,500,000.00</span>
+                </div>
+                <div className="pt-2.5 mt-1 border-t border-[#E5E7EB] dark:border-[#1E2230] flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500">DECIMAL(20,4) · Σ DR = Σ CR</span>
+                  <span className="text-[#2563EB] dark:text-blue-400 font-semibold">0.0000 drift</span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
-        {/* 2 Live Skeleton Apps */}
-        <section id="apps" className="space-y-4">
-          <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-500 font-semibold">
-            2 Live Apps · 1 Core Skeleton
+        {/* 2 Live Applications Built on the Same Skeleton */}
+        <section id="apps" className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#E5E7EB] dark:border-[#1E2230] pb-3">
+            <div>
+              <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-500">
+                Skeleton Crew Reference Applications
+              </div>
+              <h2 className="text-lg font-semibold tracking-tight mt-0.5">
+                Two distinct lending products, zero core forks.
+              </h2>
+            </div>
+            <span className="text-xs font-mono text-slate-500">Shared API · Shared GL</span>
           </div>
-          <div className="grid md:grid-cols-2 gap-4">
+
+          <div className="grid md:grid-cols-2 gap-5">
             <a
               href="/bnpl/"
-              className="group p-5 rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] hover:border-amber-500/60 transition-all flex flex-col justify-between gap-4"
+              className="group p-6 rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] hover:border-[#2563EB] dark:hover:border-blue-500 transition-colors flex flex-col justify-between gap-6"
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400 font-semibold">
-                    App 1 · /bnpl/
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-amber-600" />
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span className="text-[#2563EB] dark:text-blue-400 font-semibold">APP 01 · /bnpl/</span>
+                  <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] transition-colors" />
                 </div>
-                <h2 className="text-base font-semibold">KiraPay BNPL Checkout</h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  PayLater 30-day bullet &amp; 3x/6x installments with live FIFO repayment.
-                </p>
+                <div>
+                  <h3 className="text-base font-semibold tracking-tight">KiraPay BNPL Checkout</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                    Consumer point-of-sale checkout supporting 30-day bullet paylater and 3x/6x declining installments with live schedule generation and FIFO waterfall repayment.
+                  </p>
+                </div>
               </div>
-              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                Launch Storefront →
-              </span>
+              <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E2230] flex items-center justify-between text-[11px] font-mono">
+                <span className="text-slate-500">BULLET_REPAYMENT · INSTALLMENT_BASED</span>
+                <span className="font-semibold text-[#0F172A] dark:text-white group-hover:text-[#2563EB]">
+                  Open App →
+                </span>
+              </div>
             </a>
 
             <a
               href="/vcc/"
-              className="group p-5 rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] hover:border-blue-500/60 transition-all flex flex-col justify-between gap-4"
+              className="group p-6 rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] hover:border-[#2563EB] dark:hover:border-blue-500 transition-colors flex flex-col justify-between gap-6"
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono text-[#2563EB] dark:text-blue-400 font-semibold">
-                    App 2 · /vcc/
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-blue-500" />
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span className="text-[#2563EB] dark:text-blue-400 font-semibold">APP 02 · /vcc/</span>
+                  <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] transition-colors" />
                 </div>
-                <h2 className="text-base font-semibold">VaultCard Corporate VCC</h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Revolving virtual cards with 2-phase Authorize &amp; Settle + Freeze controls.
-                </p>
+                <div>
+                  <h3 className="text-base font-semibold tracking-tight">VaultCard Corporate VCC</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                    B2B revolving corporate credit line with two-phase merchant drawdown authorization and settlement, real-time available limit tracking, and card freeze controls.
+                  </p>
+                </div>
               </div>
-              <span className="text-xs font-semibold text-[#2563EB] dark:text-blue-400">
-                Launch Treasury Portal →
-              </span>
+              <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E2230] flex items-center justify-between text-[11px] font-mono">
+                <span className="text-slate-500">STATEMENT_BASED · DRAWDOWNS</span>
+                <span className="font-semibold text-[#0F172A] dark:text-white group-hover:text-[#2563EB]">
+                  Open App →
+                </span>
+              </div>
             </a>
           </div>
         </section>
 
-        {/* Compact Architecture Strip */}
-        <section id="architecture" className="space-y-4">
-          <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-500 font-semibold">
-            Architecture
+        {/* Technical Specification Matrix (Replaces generic 4-icon cards) */}
+        <section id="architecture" className="space-y-5">
+          <div className="border-b border-[#E5E7EB] dark:border-[#1E2230] pb-3">
+            <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-500">
+              System Architecture
+            </div>
+            <h2 className="text-lg font-semibold tracking-tight mt-0.5">
+              Engine guarantees &amp; runtime boundaries.
+            </h2>
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            {[
-              { icon: ShieldCheck, title: 'Auth & RBAC', desc: 'HS256 JWT · 4 roles · Tenant isolation' },
-              { icon: Server, title: 'Go DDD / CQRS', desc: 'State machines · FIFO waterfall · EOD' },
-              { icon: Database, title: 'PostgreSQL 16', desc: 'DECIMAL(20,4) · Immutable GL (Σ DR = Σ CR)' },
-              { icon: Layers, title: 'RabbitMQ + OJK Cap', desc: 'Async EOD queue · 100% cost cap' },
-            ].map(({ icon: Icon, title, desc }) => (
+
+          <div className="rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] divide-y divide-[#E5E7EB] dark:divide-[#1E2230]">
+            {ARCHITECTURE_SPECS.map((row) => (
               <div
-                key={title}
-                className="p-4 rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] space-y-1.5"
+                key={row.layer}
+                className="p-4 sm:px-6 grid md:grid-cols-12 gap-2 md:gap-4 items-baseline text-xs"
               >
-                <Icon className="w-4 h-4 text-[#2563EB]" />
-                <div className="font-semibold">{title}</div>
-                <div className="text-slate-500 dark:text-slate-400">{desc}</div>
+                <div className="md:col-span-3 font-mono text-[11px] text-slate-500">
+                  {row.layer}
+                </div>
+                <div className="md:col-span-3 font-semibold text-[#0F172A] dark:text-white">
+                  {row.title}
+                </div>
+                <div className="md:col-span-6 space-y-1">
+                  <div className="font-mono text-[11px] text-[#2563EB] dark:text-blue-400">
+                    {row.spec}
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {row.detail}
+                  </p>
+                </div>
               </div>
             ))}
           </div>
         </section>
       </main>
 
-      {/* Minimal Footer */}
-      <footer className="border-t border-[#E5E7EB] dark:border-[#1E2230] bg-white/70 dark:bg-[#0C0E14]/70">
-        <div className="max-w-5xl mx-auto px-5 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      {/* Footer */}
+      <footer className="border-t border-[#E5E7EB] dark:border-[#1E2230] bg-white/80 dark:bg-[#0C0E14]/80">
+        <div className="max-w-6xl mx-auto px-5 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <span>LendingEngine · MIT License</span>
-          <div className="flex items-center gap-4 font-mono">
+          <div className="flex items-center gap-5 font-mono">
             <a href="/docs" target="_blank" rel="noreferrer" className="hover:text-[#0F172A] dark:hover:text-white">
-              API Docs (/docs)
+              /docs
             </a>
             <a href="/docs/openapi.yaml" target="_blank" rel="noreferrer" className="hover:text-[#0F172A] dark:hover:text-white">
-              OpenAPI YAML
+              openapi.yaml
             </a>
             <a href="/bnpl/" className="hover:text-[#0F172A] dark:hover:text-white">
               /bnpl/
