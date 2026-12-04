@@ -222,8 +222,17 @@ func (c *CreditAccount) Disburse(now time.Time, author string) (*entity.CreditTr
 	}
 	c.UpdatedAt = now
 
-	// Create a disbursement ledger transaction
-	transaction := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeDisbursement, c.CreditLimit, c.CurrencyCode, txnDescDisbursement)
+	// Interest runs from the day the money goes out, not from when the account row was created.
+	disbursedAt := now
+	c.LastInterestAppliedDate = &disbursedAt
+
+	// A term loan or bullet loan pays out the whole amount now, so it gets a disbursement
+	// ledger transaction. A revolving (statement-based) account lends nothing on activation:
+	// money moves per drawdown settlement, which writes its own transaction.
+	var transaction *entity.CreditTransaction
+	if c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
+		transaction = entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeDisbursement, c.CreditLimit, c.CurrencyCode, txnDescDisbursement)
+	}
 
 	// Generate expected schedules based on product structure
 	schedules := c.GenerateSchedules(now)
