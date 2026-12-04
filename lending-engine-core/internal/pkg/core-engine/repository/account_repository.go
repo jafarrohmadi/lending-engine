@@ -78,6 +78,11 @@ func (r *accountRepositoryImpl) GetByIDForUpdate(ctx context.Context, id string)
 func (r *accountRepositoryImpl) Update(ctx context.Context, account *aggregate.CreditAccount) error {
 	query := `UPDATE credit_accounts SET
 		state = :state,
+		original_principal = :original_principal,
+		interest_rate = :interest_rate,
+		repayment_number_of_installments = :repayment_number_of_installments,
+		reamortization_strategy = :reamortization_strategy,
+		restructure_fee_handling = :restructure_fee_handling,
 		eod_balance_principal = :eod_balance_principal,
 		reserved_amount = :reserved_amount,
 		advance_payment_balance = :advance_payment_balance,
