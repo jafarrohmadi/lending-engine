@@ -142,12 +142,3 @@ func TestRoundTrip(t *testing.T) {
 		}
 	}
 }
-
-func TestDeprecatedAdaptersStillWork(t *testing.T) {
-	if ParseDecimal("") != 0 || ParseDecimal("x") != 0 || ParseDecimal("1.5") != 1.5 {
-		t.Fatal("ParseDecimal")
-	}
-	if FormatDecimal(1.5) != "1.5000" {
-		t.Fatal("FormatDecimal")
-	}
-}

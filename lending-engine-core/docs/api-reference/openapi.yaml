@@ -708,7 +708,7 @@ paths:
             schema:
               type: object
               properties:
-                amount: { type: string, description: "DECIMAL(20,4)" }
+                amount: { type: string, description: "DECIMAL(20,4). Decimal string, e.g. \"400000.00\". A JSON number is still accepted during a transition period and is read exactly." }
                 drawdown_type: { type: string, enum: [RETAIL_PURCHASE, CASH_ADVANCE] }
                 merchant_id: { type: string }
                 reference_id: { type: string }
@@ -740,7 +740,7 @@ paths:
             schema:
               type: object
               properties:
-                settlement_amount: { type: string, description: "DECIMAL(20,4)" }
+                settlement_amount: { type: string, description: "DECIMAL(20,4). Decimal string, e.g. \"400000.00\". A JSON number is still accepted during a transition period and is read exactly." }
       responses:
         '200':
           description: Settled

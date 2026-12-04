@@ -1320,7 +1320,7 @@
                             "schema": {
                                 "properties": {
                                     "amount": {
-                                        "description": "DECIMAL(20,4)",
+                                        "description": "DECIMAL(20,4). Decimal string, e.g. \"400000.00\". A JSON number is still accepted during a transition period and is read exactly.",
                                         "type": "string"
                                     },
                                     "drawdown_type": {
@@ -1391,7 +1391,7 @@
                             "schema": {
                                 "properties": {
                                     "settlement_amount": {
-                                        "description": "DECIMAL(20,4)",
+                                        "description": "DECIMAL(20,4). Decimal string, e.g. \"400000.00\". A JSON number is still accepted during a transition period and is read exactly.",
                                         "type": "string"
                                     }
                                 },
