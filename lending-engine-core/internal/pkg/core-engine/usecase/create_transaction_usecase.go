@@ -43,6 +43,9 @@ func (u *createTransactionUsecaseImpl) Execute(ctx context.Context, cmd command.
 		if account == nil {
 			return fmt.Errorf("account not found")
 		}
+		if err := account.ValidateManualTransaction(txn.EntryType, txn.TransactionType, txn.Amount, txn.CurrencyCode); err != nil {
+			return err
+		}
 		if err := uow.TransactionRepo().Create(ctx, txn); err != nil {
 			return fmt.Errorf("failed to create transaction: %w", err)
 		}

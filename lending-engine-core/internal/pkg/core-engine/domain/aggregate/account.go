@@ -22,6 +22,7 @@ var ErrDrawdownNotSupported = errors.New("lending-engine-core:drawdowns are only
 var ErrDrawdownNotFound = errors.New("lending-engine-core:drawdown not found error")
 var ErrDrawdownNotAuthorized = errors.New("lending-engine-core:drawdown is not in AUTHORIZED state")
 var ErrDrawdownAmountExceeded = errors.New("lending-engine-core:settlement amount exceeds the authorized amount")
+var ErrManualTransactionNotAllowed = errors.New("lending-engine-core:manual transaction not allowed")
 var ErrCurrencyMismatch = errors.New("lending-engine-core:currency mismatch")
 var ErrSimulationProductOrigination = errors.New("this product is simulation-only and cannot be used for account origination")
 
@@ -1843,4 +1844,33 @@ func (c *CreditAccount) recalculateAccountState(now time.Time) {
 			))
 		}
 	}
+}
+
+// manualTransactionTypes are the ledger transaction types that may be created by hand. Every
+// other type changes balances (disbursement, repayments, accruals, overpayment, reversal,
+// write-off) and must go through its dedicated operation, which updates the account and
+// schedules together with the ledger. A hand-written row of those types would leave the
+// ledger and the account totals disagreeing.
+var manualTransactionTypes = map[valueobject.TransactionType]bool{
+	valueobject.TransactionTypeFeeCharge: true,
+}
+
+// ValidateManualTransaction checks a manually requested ledger transaction against this account.
+func (c *CreditAccount) ValidateManualTransaction(entryType valueobject.EntryType, txnType valueobject.TransactionType, amount, currencyCode string) error {
+	if entryType != valueobject.EntryTypeDebit && entryType != valueobject.EntryTypeCredit {
+		return fmt.Errorf("%w: entry_type must be DEBIT or CREDIT", ErrManualTransactionNotAllowed)
+	}
+	if !txnType.Valid() {
+		return fmt.Errorf("%w: unknown transaction_type %q", ErrManualTransactionNotAllowed, txnType)
+	}
+	if !manualTransactionTypes[txnType] {
+		return fmt.Errorf("%w: %s changes balances and must be created through its own operation", ErrManualTransactionNotAllowed, txnType)
+	}
+	if amt, err := strconv.ParseFloat(amount, 64); err != nil || amt <= 0 {
+		return fmt.Errorf("%w: amount must be a positive number", ErrManualTransactionNotAllowed)
+	}
+	if currencyCode != c.CurrencyCode {
+		return fmt.Errorf("%w: transaction is in %q but the account is in %q", ErrCurrencyMismatch, currencyCode, c.CurrencyCode)
+	}
+	return nil
 }

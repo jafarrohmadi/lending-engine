@@ -14,6 +14,7 @@ import (
 var unprocessableErrors = []error{
 	aggregate.ErrSimulationProductOrigination,
 	aggregate.ErrCurrencyMismatch,
+	aggregate.ErrManualTransactionNotAllowed,
 	aggregate.ErrInsufficientLimit,
 	aggregate.ErrDrawdownNotSupported,
 	aggregate.ErrDrawdownNotAuthorized,
