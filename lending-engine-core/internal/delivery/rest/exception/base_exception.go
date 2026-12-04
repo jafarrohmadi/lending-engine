@@ -2,6 +2,7 @@ package exception
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 
@@ -52,6 +53,12 @@ func HandleError(ctx context.Context, err error) *response.ApiResponse {
 			ErrorCode:  &response.NoFundingSourceRegistered.ErrorCode,
 			Message:    response.NoFundingSourceRegistered.Message,
 		}
+	}
+
+	// A lookup that found no row, including a row that belongs to another company (repositories
+	// scope every read to the caller's company), is a plain 404.
+	if errors.Is(err, sql.ErrNoRows) {
+		return response.BuildErrorResponse(response.GenericResourceNotFound)
 	}
 
 	// Map known domain errors to HTTP responses
