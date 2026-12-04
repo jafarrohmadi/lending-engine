@@ -40,9 +40,29 @@ const (
 	txnDescAutoWriteOff     = "Delinquent account write-off"
 )
 
-// minimumPaymentShare is the share of a statement's closing balance due as minimum payment. It is
-// fixed at 10%; the product's minimum_payment_percentage is not snapshotted to the account (F-42).
-var minimumPaymentShare = decimal.MustParse("0.1")
+// defaultMinimumPaymentShare is the minimum payment used when the account has no percentage (an
+// unset or zero product setting): 10% of the statement's closing balance.
+var defaultMinimumPaymentShare = decimal.MustParse("0.1")
+
+// minimumPaymentShare is the share of a statement's closing balance due as minimum payment,
+// snapshotted from the product's minimum_payment_percentage (F-42).
+func (c *CreditAccount) minimumPaymentShare() decimal.Money {
+	share, err := decimal.Parse(c.MinimumPaymentPercentage)
+	if err != nil || !share.IsPositive() {
+		return defaultMinimumPaymentShare
+	}
+	return share
+}
+
+// snapshotMinimumPayment is the value stored on a new account: the product's percentage, or the
+// 10% default when the product leaves it unset or zero.
+func snapshotMinimumPayment(productValue string) string {
+	share, err := decimal.Parse(productValue)
+	if err != nil || !share.IsPositive() {
+		share = defaultMinimumPaymentShare
+	}
+	return decimal.Format(share)
+}
 
 // billSettledTolerance is the residue at or below which a statement counts as paid (rows written
 // by the old float code could keep 0.0001).
@@ -103,6 +123,7 @@ type CreditAccount struct {
 	RestructureFeeHandling        string `db:"restructure_fee_handling" json:"restructure_fee_handling"`
 	EnableInterestPenaltyCap      bool   `db:"enable_interest_penalty_cap" json:"enable_interest_penalty_cap"`
 	InterestPenaltyCapPercentage  string `db:"interest_penalty_cap_percentage" json:"interest_penalty_cap_percentage"`
+	MinimumPaymentPercentage      string `db:"minimum_payment_percentage" json:"minimum_payment_percentage"`
 	ArrearsTolerancePeriod        int    `db:"arrears_tolerance_period" json:"arrears_tolerance_period"`
 	DefaultDPDThreshold           int    `db:"default_dpd_threshold" json:"default_dpd_threshold"`
 	StatementDueDays              int    `db:"statement_due_days" json:"statement_due_days"`
@@ -146,6 +167,7 @@ type BuildCreditAccountParams struct {
 	RestructureFeeHandling        string
 	EnableInterestPenaltyCap      bool
 	InterestPenaltyCapPercentage  string
+	MinimumPaymentPercentage      string
 	ArrearsTolerancePeriod        int
 	DefaultDPDThreshold           int
 	StatementDueDays              int
@@ -205,6 +227,7 @@ func BuildCreditAccount(params BuildCreditAccountParams) *CreditAccount {
 		RestructureFeeHandling:        params.RestructureFeeHandling,
 		EnableInterestPenaltyCap:      params.EnableInterestPenaltyCap,
 		InterestPenaltyCapPercentage:  params.InterestPenaltyCapPercentage,
+		MinimumPaymentPercentage:      snapshotMinimumPayment(params.MinimumPaymentPercentage),
 		ArrearsTolerancePeriod:        params.ArrearsTolerancePeriod,
 		DefaultDPDThreshold:           params.DefaultDPDThreshold,
 		StatementDueDays:              params.StatementDueDays,
@@ -736,7 +759,7 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 		TotalInterest:     interestStr,
 		TotalPenalties:    penaltiesStr,
 		ClosingBalance:    decimal.Format(totalDue),
-		MinimumPaymentDue: decimal.Format(totalDue.Mul(minimumPaymentShare)), // fixed 10%, see F-42
+		MinimumPaymentDue: decimal.Format(decimal.Round4(totalDue.Mul(c.minimumPaymentShare()))),
 		DuePrincipalAmt:   principalStr,
 		DueInterestAmt:    interestStr,
 		DueFeeAmt:         feesStr,

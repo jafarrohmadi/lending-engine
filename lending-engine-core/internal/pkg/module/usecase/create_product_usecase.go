@@ -44,6 +44,9 @@ func (u *createProductUsecaseImpl) Execute(ctx context.Context, cmd command.Crea
 	if err := validateRepaymentPeriodUnit(cmd.RepaymentStructure, cmd.RepaymentPeriodUnit); err != nil {
 		return nil, err
 	}
+	if err := validateMinimumPayment(cmd.MinimumPaymentPercentage); err != nil {
+		return nil, err
+	}
 
 	defaultNum := func(v string) string {
 		if v == "" {
@@ -118,6 +121,13 @@ func validateProductRates(interestRate, penaltyRate string, capEnabled bool, cap
 		}
 	}
 	return nil
+}
+
+// validateMinimumPayment checks minimum_payment_percentage, the fraction of a statement's balance
+// due as minimum payment (0.10 is 10%; unset or 0 means the 10% default). Statement accounts
+// snapshot it at origination (F-42).
+func validateMinimumPayment(value string) error {
+	return validation.Fraction("minimum_payment_percentage", value, 1, true)
 }
 
 // validateRepaymentPeriodUnit accepts only the units the schedule generator can move due dates by

@@ -62,6 +62,7 @@ func (u *originateAccountUsecaseImpl) Execute(ctx context.Context, cmd command.O
 			RestructureFeeHandling:        product.RestructureFeeHandling,
 			EnableInterestPenaltyCap:      product.EnableInterestPenaltyCap,
 			InterestPenaltyCapPercentage:  product.InterestPenaltyCapPercentage,
+			MinimumPaymentPercentage:      product.MinimumPaymentPercentage,
 			ArrearsTolerancePeriod:        product.ArrearsTolerancePeriod,
 			DefaultDPDThreshold:           product.DefaultDPDThreshold,
 			StatementDueDays:              product.StatementDueDays,

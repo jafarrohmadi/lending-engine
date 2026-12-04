@@ -44,6 +44,19 @@ func TestGenerateBillingStatement(t *testing.T) {
 		}
 	})
 
+	// F-42: the minimum payment uses the percentage snapshotted from the product; an unset or zero
+	// value falls back to 10%.
+	t.Run("Minimum payment follows the account's percentage", func(t *testing.T) {
+		for pct, want := range map[string]string{"0.2500": "37.5000", "0.10": "15.0000", "": "15.0000", "0.0000": "15.0000", "1": "150.0000"} {
+			acc := &CreditAccount{ID: "acc-1", CompanyID: "c", RepaymentStructure: "STATEMENT_BASED", BillingCycleDate: 15, StatementDueDays: 10, MinimumPaymentPercentage: pct}
+			txns := []entity.CreditTransaction{*entity.BuildCreditTransaction("c", "acc-1", valueobject.EntryTypeDebit, valueobject.TransactionTypeDisbursement, "150.0000", "IDR", "Purchase")}
+			stmt := acc.GenerateBillingStatement(time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC), txns)
+			if stmt == nil || stmt.MinimumPaymentDue != want {
+				t.Errorf("percentage %q: minimum due %v, want %s", pct, stmt, want)
+			}
+		}
+	})
+
 	t.Run("Generates billing statement correctly when date matches", func(t *testing.T) {
 		acc := &CreditAccount{
 			ID:                 "acc-123",

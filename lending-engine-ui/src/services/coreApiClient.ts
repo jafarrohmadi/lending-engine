@@ -263,7 +263,7 @@ export function buildCreateProductPayload(p: Product) {
     processing_fee_value: String(p.adminFeeRate),
     processing_fee_type: 'PERCENTAGE',
     processing_fee_frequency: 'ONE_TIME',
-    minimum_payment_percentage: '10',
+    minimum_payment_percentage: '0.10', // fraction: 10% of the statement balance
     overpayment_handling: 'ADVANCE_PAYMENT',
     reamortization_strategy: 'PROPORTIONAL',
     restructure_fee_handling: 'SEPARATE_BILLING',
@@ -272,7 +272,7 @@ export function buildCreateProductPayload(p: Product) {
     statement_due_days: 15,
     days_in_year: '365',
     enable_interest_penalty_cap: p.ojkCapEnabled,
-    interest_penalty_cap_percentage: '100',
+    interest_penalty_cap_percentage: '1.0', // fraction: 100% of principal (OJK)
     enable_journal_entries: true,
   };
 }

@@ -35,6 +35,7 @@ func TestOriginateAccountUsecase_Execute(t *testing.T) {
 					PenaltyRate:                   "0.01",
 					RepaymentAllocationOrder:      "FEES,PENALTIES,INTEREST,PRINCIPAL",
 					OverpaymentHandling:           "PREPAYMENT",
+					MinimumPaymentPercentage:      "0.2500",
 				}
 				productRepo.On("GetByID", mock.Anything, "prod-123").Return(product, nil).Once()
 				accountRepo.On("Create", mock.Anything, mock.AnythingOfType("*aggregate.CreditAccount")).Return(nil).Once()
@@ -60,6 +61,7 @@ func TestOriginateAccountUsecase_Execute(t *testing.T) {
 				assert.NotNil(t, res)
 				assert.Equal(t, "comp-456", res.CompanyID)
 				assert.Equal(t, "prod-123", res.ProductVersionID)
+				assert.Equal(t, "0.2500", res.MinimumPaymentPercentage, "F-42: snapshotted from the product")
 				assert.Equal(t, "user-789", res.UserID)
 				assert.Equal(t, 15, res.BillingCycleDate)
 			},

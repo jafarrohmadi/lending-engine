@@ -85,7 +85,7 @@ Use `repayment_structure: "STATEMENT_BASED"` for revolving credit products — V
 |---|---|---|---|---|
 | `billing_cut_off_day` | `integer` | Yes | Day of month (1–28) when the monthly billing statement is generated | — |
 | `statement_due_days` | `integer` | Yes | Number of days after the statement date by which payment is due; e.g., `15` | `15` |
-| `minimum_payment_percentage` | `string (decimal)` | Yes | Fraction of total amount due required as minimum payment; e.g., `"0.10"` = 10% | — |
+| `minimum_payment_percentage` | `string (decimal)` | Yes | Fraction of total amount due required as minimum payment; e.g., `"0.10"` = 10%. Must be in [0, 1] (422 otherwise). Copied to each account at origination; unset or `0` means 10%. | — |
 
 > **Note:** Unlike INSTALLMENT_BASED, no repayment schedule is pre-generated at disbursement. Schedules are created dynamically when billing statements are cut. The account remains open and revolving even when the outstanding balance reaches zero.
 
