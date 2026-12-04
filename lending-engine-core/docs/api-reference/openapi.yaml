@@ -39,7 +39,7 @@ components:
         interest_rate: { type: string, description: "DECIMAL(20,4)" }
         interest_type: { type: string, enum: [FLAT, DECLINING_BALANCE] }
         repayment_number_of_installments: { type: integer }
-        repayment_period_unit: { type: string, enum: [DAYS, WEEKS, MONTHS, YEARS] }
+        repayment_period_unit: { type: string, enum: [DAYS, WEEKS, MONTHS], description: "Required except for STATEMENT_BASED products. Other values are rejected with 422." }
         penalty_rate: { type: string, description: "DECIMAL(20,4)" }
         repayment_allocation_order: { type: string, example: "PENALTY,FEE,INTEREST,PRINCIPAL" }
         processing_fee_value: { type: string, description: "DECIMAL(20,4)" }

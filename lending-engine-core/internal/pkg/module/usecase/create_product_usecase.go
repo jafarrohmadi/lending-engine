@@ -41,6 +41,9 @@ func (u *createProductUsecaseImpl) Execute(ctx context.Context, cmd command.Crea
 	if err := validateProductRates(cmd.InterestRate, cmd.PenaltyRate, cmd.EnableInterestPenaltyCap, cmd.InterestPenaltyCapPercentage); err != nil {
 		return nil, err
 	}
+	if err := validateRepaymentPeriodUnit(cmd.RepaymentStructure, cmd.RepaymentPeriodUnit); err != nil {
+		return nil, err
+	}
 
 	defaultNum := func(v string) string {
 		if v == "" {
@@ -115,4 +118,22 @@ func validateProductRates(interestRate, penaltyRate string, capEnabled bool, cap
 		}
 	}
 	return nil
+}
+
+// validateRepaymentPeriodUnit accepts only the units the schedule generator can move due dates by
+// (DAYS, WEEKS, MONTHS). With an empty unit or YEARS the generator falls back to monthly due dates
+// while flat interest is computed for N days or N years (F-28). Statement-based products have no
+// installment schedule, so they may omit the unit.
+func validateRepaymentPeriodUnit(structure, unit string) error {
+	switch valueobject.RepaymentPeriodUnit(unit) {
+	case valueobject.PeriodDays, valueobject.PeriodWeeks, valueobject.PeriodMonths:
+		return nil
+	case "":
+		if valueobject.RepaymentStructure(structure) == valueobject.RepaymentStructureStatement {
+			return nil
+		}
+		return fmt.Errorf("%w: repayment_period_unit is required (DAYS, WEEKS or MONTHS)", validation.ErrInvalid)
+	default:
+		return fmt.Errorf("%w: repayment_period_unit %q is not supported (use DAYS, WEEKS or MONTHS)", validation.ErrInvalid, unit)
+	}
 }

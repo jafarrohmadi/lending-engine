@@ -30,7 +30,7 @@ erDiagram
         string interest_type "FLAT, DECLINING_BALANCE"
         string days_in_year "360, 365, ACTUAL"
         int repayment_number_of_installments
-        string repayment_period_unit "DAYS, WEEKS, MONTHS, YEARS"
+        string repayment_period_unit "DAYS, WEEKS, MONTHS"
         string penalty_rate
         string repayment_allocation_order
         string processing_fee_value

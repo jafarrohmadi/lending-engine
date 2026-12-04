@@ -40,8 +40,9 @@ func TestCreateProductUsecase_Execute(t *testing.T) {
 				CurrencyCode:       "IDR",
 				MinLoanAmount:      "1000",
 				MaxLoanAmount:      "5000",
-				InterestRate:       "0.10",
-				InterestType:       "FLAT",
+				InterestRate:        "0.10",
+				InterestType:        "FLAT",
+				RepaymentPeriodUnit: "MONTHS",
 			},
 			check: func(t *testing.T, res *aggregate.CreditProduct, err error) {
 				assert.NoError(t, err)
@@ -62,7 +63,7 @@ func TestCreateProductUsecase_Execute(t *testing.T) {
 					assert.Error(t, err)
 				}).Return(errors.New("db error")).Once()
 			},
-			cmd: command.CreateProductCommand{},
+			cmd: command.CreateProductCommand{RepaymentStructure: "INSTALLMENT_BASED", RepaymentPeriodUnit: "MONTHS"},
 			check: func(t *testing.T, res *aggregate.CreditProduct, err error) {
 				assert.Error(t, err)
 				assert.Nil(t, res)

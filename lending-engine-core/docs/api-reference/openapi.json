@@ -562,11 +562,11 @@
                         "type": "integer"
                     },
                     "repayment_period_unit": {
+                        "description": "Required except for STATEMENT_BASED products. Other values are rejected with 422.",
                         "enum": [
                             "DAYS",
                             "WEEKS",
-                            "MONTHS",
-                            "YEARS"
+                            "MONTHS"
                         ],
                         "type": "string"
                     },

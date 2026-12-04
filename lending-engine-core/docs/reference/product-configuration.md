@@ -51,7 +51,7 @@ Use `repayment_structure: "INSTALLMENT_BASED"` for products with a fixed number 
 | Field | Type | Required | Valid Values / Constraints | Default |
 |---|---|---|---|---|
 | `repayment_number_of_installments` | `integer` | Yes | Positive integer; e.g., `12` for a 12-month loan, up to `360` for a 30-year mortgage | — |
-| `repayment_period_unit` | `string (enum)` | Yes | `DAYS`, `WEEKS`, `MONTHS`, `YEARS` | — |
+| `repayment_period_unit` | `string (enum)` | Yes | `DAYS`, `WEEKS`, `MONTHS`. `YEARS` and an empty value are rejected with 422, because due dates cannot move by years | — |
 | `reamortization_strategy` | `string (enum)` | No | `PROPORTIONAL` (reschedule remaining installments proportionally), `LAST_INSTALLMENT` (adjust the last installment to absorb remaining balance) | `"PROPORTIONAL"` |
 | `restructure_fee_handling` | `string (enum)` | No | `CAPITALIZE` (add fee to principal), `SEPARATE_BILLING` (bill fee separately) | `"CAPITALIZE"` |
 
