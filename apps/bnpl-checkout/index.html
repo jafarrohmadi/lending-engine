@@ -57,7 +57,7 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Core Engine API Base URL</label>
-            <input id="apiBase" value="" placeholder="(same origin — https://crediq.id)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm mono focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+            <input id="apiBase" value="" placeholder="(same origin)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm mono focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
           </div>
           <!-- The password is typed by the person running the demo and kept only in memory: it is
                not written in this page, which anyone can read. -->
@@ -77,7 +77,7 @@
             <div id="totalDisplay" class="text-2xl font-extrabold mono tracking-tight">Rp 4.500.000</div>
             <div id="planSummary" class="text-xs text-amber-700 font-medium mt-0.5">Pay in 30 days · 1x Bullet</div>
           </div>
-          <button id="checkoutBtn" class="px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-sm transition active:scale-[0.98] disabled:opacity-50">
+          <button id="checkoutBtn" class="px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-sm transition active:scale-[0.98] disabled:opacity-50 whitespace-nowrap shrink-0">
             Complete BNPL Checkout →
           </button>
         </div>
@@ -91,7 +91,7 @@
             <h3 id="accountTitle" class="text-base font-bold mono mt-0.5"></h3>
           </div>
           <div class="flex items-center gap-2">
-            <button id="repayBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+            <button id="repayBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap">
               Pay First Installment (FIFO)
             </button>
             <a href="/" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold">
@@ -221,6 +221,10 @@
       const badge = document.getElementById('connBadge');
       badge.textContent = 'Connected · OPS';
       badge.className = 'text-[11px] mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      const connectBtn = document.getElementById('connectBtn');
+      connectBtn.textContent = 'Signed In as Merchant ✓';
+      connectBtn.disabled = true;
+      connectBtn.className = 'w-full py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-xs cursor-default';
       return true;
     }
 
@@ -277,6 +281,15 @@
         ? unitsToWholeRupiahUp(toUnits(firstUnpaid.due_principal_amount) + toUnits(firstUnpaid.due_interest_amount) + toUnits(firstUnpaid.due_fee_amount) + toUnits(firstUnpaid.due_penalty_amount))
         : 0n;
 
+      const repayBtn = document.getElementById('repayBtn');
+      if (rows.length > 0 && !firstUnpaid) {
+        repayBtn.disabled = true;
+        repayBtn.textContent = 'Paid in Full ✓';
+      } else {
+        repayBtn.disabled = false;
+        repayBtn.textContent = 'Pay Next Installment (FIFO)';
+      }
+
       document.getElementById('scheduleTable').innerHTML = rows.length
         ? `<table class="w-full text-left text-xs mono">
             <thead class="text-[10px] uppercase text-slate-500 border-b border-slate-200">
@@ -306,7 +319,7 @@
       document.getElementById('plans').innerHTML = PLANS.map((p) => `
         <button onclick="selectPlan('${p.id}')" class="text-left p-3.5 rounded-xl border transition ${selectedPlan.id === p.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 hover:border-slate-300'}">
           <div class="font-bold text-sm">${p.label}</div>
-          <div class="text-[11px] mono mt-0.5 ${selectedPlan.id === p.id ? 'text-amber-300' : 'text-slate-500'}">${p.sub}</div>
+          <div class="text-[10px] leading-tight mono mt-1 ${selectedPlan.id === p.id ? 'text-amber-300' : 'text-slate-500'}">${p.sub}</div>
         </button>`).join('');
 
       document.getElementById('totalDisplay').textContent = idr(selectedItem.price);
@@ -351,17 +364,25 @@
     };
 
     document.getElementById('repayBtn').onclick = async () => {
-      if (!currentAccountId) return;
-      // Pay the installment that is due; with nothing due (schedule not loaded) fall back to the price.
-      const amt = currentInstallmentAmount > 0n ? currentInstallmentAmount : BigInt(selectedItem.price);
-      await api('POST', `/api/v1/credit-accounts/${currentAccountId}/payments`, {
-        amount: amt.toString(),
-        currency_code: 'IDR',
-        payment_method: 'VIRTUAL_ACCOUNT',
-        payment_channel: 'KIRAPAY_APP',
-        external_reference: 'KP-' + Date.now(),
-      });
-      await renderSchedule(currentAccountId);
+      if (!currentAccountId || currentInstallmentAmount <= 0n) return;
+      const btn = document.getElementById('repayBtn');
+      btn.disabled = true;
+      btn.textContent = 'Recording Payment...';
+      try {
+        await api('POST', `/api/v1/credit-accounts/${currentAccountId}/payments`, {
+          amount: currentInstallmentAmount.toString(),
+          currency_code: 'IDR',
+          payment_method: 'VIRTUAL_ACCOUNT',
+          payment_channel: 'KIRAPAY_APP',
+          external_reference: 'KP-' + Date.now(),
+        });
+        await renderSchedule(currentAccountId);
+      } finally {
+        if (currentInstallmentAmount > 0n) {
+          btn.disabled = false;
+          btn.textContent = 'Pay Next Installment (FIFO)';
+        }
+      }
     };
 
     renderSelectors();
