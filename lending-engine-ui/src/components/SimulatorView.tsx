@@ -3,6 +3,7 @@ import { Calculator, Play } from 'lucide-react';
 import { generateSchedules } from '../engine/sandboxEngine';
 import { InterestMethod, RepaymentStructure } from '../types/lending';
 import { formatIDR } from '../utils/format';
+import { applyRate } from '../utils/money';
 
 interface SimulatorViewProps {
   businessDate: string;
@@ -55,14 +56,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
   // Extra payment simulation (declining monthly amortization with extra principal)
   const extraPaymentSim = useMemo(() => {
-    const monthlyRate = annualRate / 100 / 12;
     const basePayment = summary.firstInstallment;
-    let remaining = principal;
+    let remaining = Math.round(principal);
     let months = 0;
     let totalInterestPaid = 0;
     while (remaining > 1 && months < 120) {
       months += 1;
-      const interest = Math.round(remaining * monthlyRate);
+      const interest = applyRate(remaining, annualRate, 12);
       totalInterestPaid += interest;
       const principalPay = Math.min(remaining, Math.max(0, basePayment - interest) + extraMonthly);
       remaining -= principalPay;

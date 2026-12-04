@@ -9,6 +9,7 @@ import {
   RepaymentStructure,
 } from '../types/lending';
 import { uuidV4 } from '../utils/format';
+import { percentToFraction } from '../utils/money';
 
 export interface LiveSyncResult {
   products: Product[] | null;
@@ -254,11 +255,11 @@ export function buildCreateProductPayload(p: Product) {
     min_tenor: 1,
     max_tenor: Math.max(1, p.defaultTenorMonths),
     max_restructure_count: 2,
-    interest_rate: String((p.annualInterestRate / 100).toFixed(4)),
+    interest_rate: percentToFraction(p.annualInterestRate),
     interest_type: p.interestMethod === 'DECLINING' ? 'DECLINING_BALANCE' : 'FLAT',
     repayment_number_of_installments: p.defaultTenorMonths,
     repayment_period_unit: 'MONTHS',
-    penalty_rate: String((p.dailyPenaltyRate / 100).toFixed(4)),
+    penalty_rate: percentToFraction(p.dailyPenaltyRate),
     repayment_allocation_order: 'PENALTY,FEE,INTEREST,PRINCIPAL',
     processing_fee_value: String(p.adminFeeRate),
     processing_fee_type: 'PERCENTAGE',

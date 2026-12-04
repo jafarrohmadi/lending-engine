@@ -26,6 +26,7 @@ import {
   runEodForAccounts,
 } from './engine/sandboxEngine';
 import { addDays, formatIDR, uid, uuidV4 } from './utils/format';
+import { percentToFraction } from './utils/money';
 import { LandingView } from './components/LandingView';
 import { LoginPage } from './components/LoginPage';
 import { ApiInspectorDrawer } from './components/ApiInspectorDrawer';
@@ -924,7 +925,7 @@ export default function App() {
       `/api/v1/credit-accounts/${accountId}/restructure`,
       {
         new_tenor: newTenorMonths,
-        new_interest_rate: String((newAnnualRate / 100).toFixed(4)),
+        new_interest_rate: percentToFraction(newAnnualRate),
         reamortization_strategy: 'PROPORTIONAL',
       },
       { status: 'ACTIVE', schedules_generated: newSchedules.length }

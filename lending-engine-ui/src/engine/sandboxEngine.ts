@@ -10,6 +10,7 @@ import {
   WaterfallAllocation,
 } from '../types/lending';
 import { addDays, addMonths, diffDays, uid } from '../utils/format';
+import { applyRate, splitFloor } from '../utils/money';
 
 export const DEFAULT_PRODUCTS: Product[] = [
   {
@@ -72,7 +73,7 @@ export function generateSchedules(params: {
   startDate: string;
 }): InstallmentSchedule[] {
   const {
-    principal,
+    principal: rawPrincipal,
     annualInterestRate,
     adminFeeRate,
     tenorMonths,
@@ -81,16 +82,18 @@ export function generateSchedules(params: {
     startDate,
   } = params;
 
-  const monthlyRate = annualInterestRate / 100 / 12;
-  const totalFee = Math.round(principal * (adminFeeRate / 100));
+  // Amounts are whole rupiah; rate products go through applyRate (exact, half-up), not floats.
+  const principal = Math.round(rawPrincipal);
+  const monthlyRate = annualInterestRate / 100 / 12; // only for the annuity payment target below
+  const totalFee = applyRate(principal, adminFeeRate);
 
   if (structure === 'BULLET' || tenorMonths <= 1) {
-    const interest = Math.round(principal * monthlyRate * Math.max(tenorMonths, 1));
+    const interest = applyRate(principal, annualInterestRate, 12, Math.max(tenorMonths, 1));
     return [
       {
         installmentNumber: 1,
         dueDate: addDays(startDate, 30 * Math.max(tenorMonths, 1)),
-        principalDue: Math.round(principal),
+        principalDue: principal,
         interestDue: interest,
         feeDue: totalFee,
         penaltyAccrued: 0,
@@ -106,8 +109,8 @@ export function generateSchedules(params: {
   const schedules: InstallmentSchedule[] = [];
 
   if (interestMethod === 'FLAT') {
-    const principalPerMonth = Math.floor(principal / tenorMonths);
-    const interestPerMonth = Math.round(principal * monthlyRate);
+    const principalPerMonth = splitFloor(principal, tenorMonths);
+    const interestPerMonth = applyRate(principal, annualInterestRate, 12);
     let remainingPrincipal = principal;
 
     for (let i = 1; i <= tenorMonths; i++) {
@@ -130,7 +133,8 @@ export function generateSchedules(params: {
     return schedules;
   }
 
-  // DECLINING (Annuity / PMT)
+  // DECLINING (Annuity / PMT). The payment target uses floating point (it needs a power), but every
+  // stored amount is a whole rupiah: interest is exact and principal parts sum to the principal.
   const factor = Math.pow(1 + monthlyRate, tenorMonths);
   const pmt =
     monthlyRate === 0
@@ -139,9 +143,9 @@ export function generateSchedules(params: {
 
   let balance = principal;
   for (let i = 1; i <= tenorMonths; i++) {
-    const interest = Math.round(balance * monthlyRate);
+    const interest = applyRate(balance, annualInterestRate, 12);
     const pDue =
-      i === tenorMonths ? Math.round(balance) : Math.max(0, Math.round(pmt - interest));
+      i === tenorMonths ? balance : Math.min(balance, Math.max(0, Math.round(pmt - interest)));
     balance = Math.max(0, balance - pDue);
     schedules.push({
       installmentNumber: i,
@@ -443,9 +447,7 @@ export function runEodForAccounts(
 
         if (overdueBase > 0 && daysAdvanced > 0 && effectiveDpd > 0) {
           const chargeableDays = Math.min(daysAdvanced, effectiveDpd);
-          let rawPenalty = Math.round(
-            overdueBase * (acc.dailyPenaltyRate / 100) * chargeableDays
-          );
+          let rawPenalty = applyRate(overdueBase, acc.dailyPenaltyRate, 1, chargeableDays);
 
           if (acc.ojkCapEnabled) {
             const headroom = Math.max(0, maxAllowedNonPrincipal - currentNonPrincipal);
