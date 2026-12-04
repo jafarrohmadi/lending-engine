@@ -36,7 +36,7 @@ func (r *outboxRepositoryImpl) ListPendingEvents(ctx context.Context, limit int)
 	query := `SELECT * FROM outbox_events
 	          WHERE status = 'PENDING'
 	             OR (status = 'FAILED' AND retry_count < $2 AND (next_retry_at IS NULL OR next_retry_at <= NOW()))
-	             OR (status = 'PROCESSING' AND updated_at < NOW() - $3::interval)
+	             OR (status = 'PROCESSING' AND retry_count < $2 AND updated_at < NOW() - $3::interval)
 	          ORDER BY created_at ASC
 	          LIMIT $1
 	          FOR UPDATE SKIP LOCKED`

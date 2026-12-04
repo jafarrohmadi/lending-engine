@@ -26,7 +26,7 @@ entries = [
     ("RABBITMQ_URL", rmq_url),
     ("JWT_SIGNING_KEY", jwt_key),
     ("CORS_ALLOWED_ORIGINS", "https://crediq.id,https://www.crediq.id"),
-    ("SEED_DEMO_USERS", "true"),
+    ("SEED_DEMO_USERS", "false"),
     ("DEMO_USER_PASS", demo_pw),
 ]
 

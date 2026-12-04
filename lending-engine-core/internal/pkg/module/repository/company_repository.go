@@ -28,7 +28,7 @@ func (r *companyRepositoryImpl) Create(ctx context.Context, company *aggregate.C
 }
 
 func (r *companyRepositoryImpl) GetByID(ctx context.Context, id string) (*aggregate.Company, error) {
-	query := `SELECT * FROM companies WHERE id = $1`
+	query := `SELECT id, name, status, created_at FROM companies WHERE id = $1`
 	var company aggregate.Company
 	if err := sqlx.GetContext(ctx, r.ext, &company, query, id); err != nil {
 		return nil, err

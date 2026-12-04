@@ -75,9 +75,10 @@ func IdempotencyWithStore(contextDecorator *contextdecorator.ContextDecorator, s
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
+			r.ContentLength = int64(len(body))
 
 			companyID := contextDecorator.GetCompanyIDCtx(r.Context())
-			hash := fingerprint(r.Method, r.URL.Path, body)
+			hash := fingerprint(r.Method, r.URL.RequestURI(), body)
 
 			outcome, stored, err := store.Claim(r.Context(), companyID, key, hash, r.Method, r.URL.Path)
 			if err != nil {

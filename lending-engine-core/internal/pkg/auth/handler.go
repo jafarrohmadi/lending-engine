@@ -394,12 +394,34 @@ func (h *AuthHandler) HandleRefresh(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthenticated"})
 		return
 	}
+	// Re-validate user status, role, and company_id against the database so suspended
+	// or demoted users cannot retain stale privileges by refreshing tokens.
+	var user UserRow
+	if h.db != nil {
+		err := h.db.GetContext(r.Context(), &user,
+			`SELECT id, company_id, email, name, role, status FROM users WHERE id = $1`,
+			claims.UserID,
+		)
+		if err != nil || user.Status != "ACTIVE" {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "account is inactive or no longer exists"})
+			return
+		}
+	} else {
+		user = UserRow{
+			ID:        claims.UserID,
+			CompanyID: claims.CompanyID,
+			Email:     claims.Email,
+			Name:      claims.Name,
+			Role:      claims.Role,
+			Status:    "ACTIVE",
+		}
+	}
 	newToken, err := middleware.SignJWT(middleware.AuthClaims{
-		UserID:    claims.UserID,
-		CompanyID: claims.CompanyID,
-		Email:     claims.Email,
-		Name:      claims.Name,
-		Role:      claims.Role,
+		UserID:    user.ID,
+		CompanyID: user.CompanyID,
+		Email:     user.Email,
+		Name:      user.Name,
+		Role:      user.Role,
 		Exp:       time.Now().Add(24 * time.Hour).Unix(),
 	})
 	if err != nil {

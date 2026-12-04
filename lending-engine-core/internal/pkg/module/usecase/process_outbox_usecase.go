@@ -7,11 +7,14 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/crediq/core/internal/pkg/module/domain/aggregate"
 	"github.com/crediq/core/internal/pkg/module/domain/entity"
 	"github.com/crediq/core/internal/pkg/module/repository"
 	"github.com/oklog/ulid/v2"
@@ -109,10 +112,30 @@ func (u *processOutboxUsecaseImpl) Execute(ctx context.Context) error {
 			continue
 		}
 
+		// Filter to active endpoints subscribed to this event type (empty Events = all).
+		var matched []aggregate.WebhookEndpoint
+		for _, ep := range endpoints {
+			if !ep.IsActive {
+				continue
+			}
+			if !endpointSubscribes(ep.Events, event.EventType) {
+				continue
+			}
+			matched = append(matched, ep)
+		}
+
+		if len(matched) == 0 {
+			_ = u.txManager.ExecuteInTx(ctx, func(txUow repository.UnitOfWork) error {
+				event.Status = repository.OutboxStatusProcessed
+				return txUow.OutboxRepo().UpdateEvent(ctx, &event)
+			})
+			continue
+		}
+
 		successCount := 0
 		var logs []*entity.WebhookDeliveryLog
 
-		for _, ep := range endpoints {
+		for _, ep := range matched {
 			mac := hmac.New(sha256.New, []byte(ep.Secret))
 			mac.Write([]byte(event.Payload))
 			sig := hex.EncodeToString(mac.Sum(nil))
@@ -154,7 +177,7 @@ func (u *processOutboxUsecaseImpl) Execute(ctx context.Context) error {
 				continue
 			}
 
-			respBodyBytes, _ := io.ReadAll(resp.Body)
+			respBodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 			resp.Body.Close()
 			respBody := string(respBodyBytes)
 
@@ -189,7 +212,7 @@ func (u *processOutboxUsecaseImpl) Execute(ctx context.Context) error {
 				_ = txUow.OutboxRepo().CreateDeliveryLog(ctx, log)
 			}
 
-			if successCount > 0 {
+			if successCount == len(matched) {
 				event.Status = repository.OutboxStatusProcessed
 			} else {
 				event.RetryCount++
@@ -202,4 +225,32 @@ func (u *processOutboxUsecaseImpl) Execute(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// endpointSubscribes reports whether a webhook endpoint's configured events filter matches eventType.
+// Empty, "[]", or "*" subscribes to all events; otherwise JSON array or comma-separated event names are matched.
+func endpointSubscribes(eventsRaw, eventType string) bool {
+	trimmed := strings.TrimSpace(eventsRaw)
+	if trimmed == "" || trimmed == "*" || trimmed == "[]" {
+		return true
+	}
+	var list []string
+	if err := json.Unmarshal([]byte(trimmed), &list); err == nil {
+		if len(list) == 0 {
+			return true
+		}
+		for _, ev := range list {
+			if ev == "*" || ev == eventType {
+				return true
+			}
+		}
+		return false
+	}
+	for _, ev := range strings.Split(trimmed, ",") {
+		ev = strings.TrimSpace(ev)
+		if ev == "*" || ev == eventType {
+			return true
+		}
+	}
+	return false
 }

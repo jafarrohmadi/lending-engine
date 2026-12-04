@@ -246,6 +246,12 @@ func RequireAuth(next http.Handler) http.Handler {
 		}
 
 		rawToken := strings.TrimPrefix(authHeader, "Bearer ")
+		claims, err := VerifyJWT(rawToken)
+		if err != nil {
+			writeAuthError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired JWT token")
+			return
+		}
+
 		revoked, err := tokenRevoked(r.Context(), rawToken)
 		if err != nil {
 			// Cannot tell whether the token was revoked. Do not guess in favour of access.
@@ -254,12 +260,6 @@ func RequireAuth(next http.Handler) http.Handler {
 		}
 		if revoked {
 			writeAuthError(w, http.StatusUnauthorized, "TOKEN_REVOKED", "Token has been revoked — please sign in again")
-			return
-		}
-
-		claims, err := VerifyJWT(rawToken)
-		if err != nil {
-			writeAuthError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired JWT token")
 			return
 		}
 

@@ -29,9 +29,15 @@ func (b *baseRabbitMQDLQ) InitQueue(exchangeName, routingKey, queueName string, 
 	var err error
 	var queue amqp.Queue
 
+	dlqName := queueName + ".dlq"
+	if _, err = b.declareQueue(dlqName, durable, autoDelete, nil); err != nil {
+		b.log.Error(context.Background(), fmt.Sprintf("failed declaring dlq: %v", err))
+		return amqp.Queue{}, err
+	}
+
 	queueArgs := amqp.Table{
-		"x-dead-letter-exchange":    exchangeName,
-		"x-dead-letter-routing-key": routingKey,
+		"x-dead-letter-exchange":    "",
+		"x-dead-letter-routing-key": dlqName,
 		"x-message-ttl":             int32(messageTTL), // Time in milliseconds before unacknowledged messages are sent to the DLQ
 	}
 

@@ -41,7 +41,7 @@ func (r *webhookRepositoryImpl) GetByID(ctx context.Context, id string) (*aggreg
 }
 
 func (r *webhookRepositoryImpl) ListByCompanyID(ctx context.Context, companyID string) ([]aggregate.WebhookEndpoint, error) {
-	query := `SELECT * FROM webhook_endpoints WHERE company_id = $1`
+	query := `SELECT * FROM webhook_endpoints WHERE company_id = $1 AND is_active = true`
 	var webhooks []aggregate.WebhookEndpoint
 	if err := sqlx.SelectContext(ctx, r.ext, &webhooks, query, companyID); err != nil {
 		return nil, err

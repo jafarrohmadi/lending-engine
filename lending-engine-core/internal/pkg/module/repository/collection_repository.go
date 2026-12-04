@@ -1,8 +1,9 @@
 package repository
 
 import (
-	"github.com/crediq/core/pkg/tenant"
 	"context"
+	"database/sql"
+	"github.com/crediq/core/pkg/tenant"
 
 	"github.com/crediq/core/internal/pkg/module/domain/aggregate"
 	"github.com/crediq/core/internal/pkg/module/domain/entity"
@@ -28,11 +29,19 @@ func NewCollectionRepository(ext sqlx.ExtContext) CollectionRepository {
 func (r *collectionRepositoryImpl) CreateCase(ctx context.Context, cCase *aggregate.CollectionCase) error {
 	query := `INSERT INTO collection_cases (
 		id, company_id, account_id, status, dpd_bucket, assigned_amount, assigned_agent_id, created_at
-	) VALUES (
-		:id, :company_id, :account_id, :status, :dpd_bucket, :assigned_amount, :assigned_agent_id, :created_at
+	)
+	SELECT :id, :company_id, :account_id, :status, :dpd_bucket, :assigned_amount, :assigned_agent_id, :created_at
+	WHERE EXISTS (
+		SELECT 1 FROM credit_accounts WHERE id = :account_id AND company_id = :company_id
 	)`
-	_, err := sqlx.NamedExecContext(ctx, r.ext, query, cCase)
-	return err
+	res, err := sqlx.NamedExecContext(ctx, r.ext, query, cCase)
+	if err != nil {
+		return err
+	}
+	if rows, err := res.RowsAffected(); err == nil && rows == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func (r *collectionRepositoryImpl) GetCaseByID(ctx context.Context, id string) (*aggregate.CollectionCase, error) {

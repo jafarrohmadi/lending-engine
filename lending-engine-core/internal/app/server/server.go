@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/crediq/core/config"
 	"github.com/crediq/core/pkg/logger"
@@ -17,8 +18,12 @@ var Module = fx.Options(
 
 func StartHTTPServer(lifecycle fx.Lifecycle, router *chi.Mux, cfg *config.AppConfig, log logger.ILogger) {
 	srv := &http.Server{
-		Addr:    fmt.Sprintf(":%d", cfg.HttpPort),
-		Handler: router,
+		Addr:              fmt.Sprintf(":%d", cfg.HttpPort),
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	lifecycle.Append(fx.Hook{

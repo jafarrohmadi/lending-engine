@@ -21,7 +21,7 @@ var Module = fx.Options(
 	),
 )
 
-func NewPostgresDatabase(cfg *config.AppConfig, log logger.ILogger) (*sqlx.DB, error) {
+func NewPostgresDatabase(lifecycle fx.Lifecycle, cfg *config.AppConfig, log logger.ILogger) (*sqlx.DB, error) {
 	sslMode := os.Getenv("DB_SSLMODE")
 	if sslMode == "" {
 		sslMode = "disable"
@@ -45,5 +45,11 @@ func NewPostgresDatabase(cfg *config.AppConfig, log logger.ILogger) (*sqlx.DB, e
 	db.SetMaxIdleConns(5)
 
 	log.Info(context.Background(), "Successfully connected to PostgreSQL database")
+	lifecycle.Append(fx.Hook{
+		OnStop: func(ctx context.Context) error {
+			log.Info(ctx, "Closing PostgreSQL connection pool")
+			return db.Close()
+		},
+	})
 	return db, nil
 }

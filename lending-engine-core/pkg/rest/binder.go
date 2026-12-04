@@ -2,6 +2,8 @@ package rest
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"reflect"
 
@@ -15,9 +17,9 @@ var validate = validator.New()
 func BindJSON[T any](r *http.Request) (T, error) {
 	var req T
 
-	// Decode JSON if there is a body
-	if r.Body != nil && r.ContentLength > 0 {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Decode JSON if there is a body (ContentLength == -1 for chunked/HTTP2 requests)
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 			return req, err
 		}
 	}
