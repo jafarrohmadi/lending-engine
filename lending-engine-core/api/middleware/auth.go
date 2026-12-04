@@ -10,7 +10,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path"
 	"strings"
 	"sync"
 	"time"
@@ -274,7 +273,7 @@ func RequireAuth(next http.Handler) http.Handler {
 		}
 
 		// Role-Based Access Control (Authorization)
-		if !isAuthorized(claims.Role, r.Method, r.URL.Path) {
+		if !Authorized(claims.Role, r.Method, r.URL.Path) {
 			writeAuthError(w, http.StatusForbidden, "FORBIDDEN", "Role "+claims.Role+" is not authorized for this action")
 			return
 		}
@@ -293,70 +292,4 @@ func authIsRequired() bool {
 		return true
 	}
 	return !strings.EqualFold(strings.TrimSpace(os.Getenv("AUTH_REQUIRED")), "false")
-}
-
-// pathSegments splits a request path into cleaned segments, so "/api/v1//credit-accounts/x/"
-// and "/api/v1/credit-accounts/x" are read the same way.
-func pathSegments(requestPath string) []string {
-	cleaned := path.Clean("/" + requestPath)
-	return strings.Split(strings.Trim(cleaned, "/"), "/")
-}
-
-// hasSegment reports whether any whole path segment equals one of names. Matching whole
-// segments (not substrings) means an id such as "freeze-me" cannot pass for the "freeze" action.
-func hasSegment(segments []string, names ...string) bool {
-	for _, seg := range segments {
-		for _, name := range names {
-			if seg == name {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// isSelfServiceAuthAction is true for .../auth/logout and .../auth/refresh.
-func isSelfServiceAuthAction(segments []string) bool {
-	n := len(segments)
-	return n >= 2 && segments[n-2] == "auth" && (segments[n-1] == "logout" || segments[n-1] == "refresh")
-}
-
-func isAuthorized(role, method, requestPath string) bool {
-	if role == "ADMIN" {
-		return true
-	}
-	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
-		return true
-	}
-	segments := pathSegments(requestPath)
-
-	// Signing out and refreshing your own token are open to every signed-in role. Without this
-	// RISK and AUDITOR users could not log out, so their tokens could never be revoked.
-	if isSelfServiceAuthAction(segments) {
-		return true
-	}
-
-	if role == "AUDITOR" {
-		return false
-	}
-
-	if role == "RISK" {
-		return hasSegment(segments, "freeze", "unfreeze", "write-off", "restructure", "collections")
-	}
-
-	if role == "OPS" {
-		// "auth/register" is two segments in a row.
-		registersUsers := false
-		for i := 0; i+1 < len(segments); i++ {
-			if segments[i] == "auth" && segments[i+1] == "register" {
-				registersUsers = true
-			}
-		}
-		if registersUsers || hasSegment(segments, "write-off", "companies", "webhooks", "funding") {
-			return false
-		}
-		return true
-	}
-
-	return false
 }

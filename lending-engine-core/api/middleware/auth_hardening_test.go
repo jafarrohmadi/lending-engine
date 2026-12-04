@@ -101,6 +101,14 @@ func TestRBAC_MatchesWholeSegments(t *testing.T) {
 		{"AUDITOR may refresh its token", auditor, "POST", "/api/v1/auth/refresh", 200},
 		{"RISK may refresh its token", risk, "POST", "/api/v1/auth/refresh", 200},
 		{"but AUDITOR still cannot register users", auditor, "POST", "/api/v1/auth/register", 403},
+		// Anchored policy table (5.4): a mutation on a path without a policy line is denied for
+		// every role except ADMIN, and an action word in the wrong position does not count.
+		{"OPS may not mutate an unlisted route", ops, "POST", "/api/v1/new-feature", 403},
+		{"OPS may not DELETE a listed path", ops, "DELETE", "/api/v1/credit-accounts/acc-1/payments", 403},
+		{"RISK may not use 'freeze' on another resource", risk, "POST", "/api/v1/payments/p1/freeze", 403},
+		{"RISK may not POST to the PATCH-only freeze route", risk, "POST", "/api/v1/credit-accounts/acc-1/freeze", 403},
+		{"RISK may open a collection case", risk, "POST", "/api/v1/collections", 200},
+		{"ADMIN may still call an unlisted route", admin, "POST", "/api/v1/new-feature", 200},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
