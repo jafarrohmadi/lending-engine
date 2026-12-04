@@ -25,6 +25,7 @@ var ErrDrawdownAmountExceeded = errors.New("lending-engine-core:settlement amoun
 var ErrManualTransactionNotAllowed = errors.New("lending-engine-core:manual transaction not allowed")
 var ErrSettlementAmountMismatch = errors.New("lending-engine-core:settlement amount does not match the quote")
 var ErrInvalidRestructure = errors.New("lending-engine-core:invalid restructure terms")
+var ErrPaymentNotReversible = errors.New("lending-engine-core:payment cannot be reversed automatically")
 var ErrCurrencyMismatch = errors.New("lending-engine-core:currency mismatch")
 var ErrSimulationProductOrigination = errors.New("this product is simulation-only and cannot be used for account origination")
 
@@ -1946,4 +1947,24 @@ func HasStatementOnDay(statements []entity.BillingStatement, now time.Time) bool
 		}
 	}
 	return false
+}
+
+// CheckPaymentReversible refuses to reverse a payment whose allocations cannot be found. A payment
+// recorded before allocation records were linked to it, or an early settlement (whose transactions
+// carry no schedule), would otherwise be marked REVERSED while the schedules and balances stayed
+// as they were, which is worse than refusing.
+func CheckPaymentReversible(txns []entity.CreditTransaction) error {
+	if len(txns) == 0 {
+		return fmt.Errorf("%w: no allocation records are linked to this payment", ErrPaymentNotReversible)
+	}
+	for _, txn := range txns {
+		switch txn.TransactionType {
+		case valueobject.TransactionTypeRepaymentPrincipal, valueobject.TransactionTypeRepaymentInterest,
+			valueobject.TransactionTypeRepaymentFee, valueobject.TransactionTypeRepaymentPenalty:
+			if txn.ScheduleID == nil && txn.StatementID == nil {
+				return fmt.Errorf("%w: %s %s is not linked to a schedule or statement", ErrPaymentNotReversible, txn.TransactionType, txn.Amount)
+			}
+		}
+	}
+	return nil
 }

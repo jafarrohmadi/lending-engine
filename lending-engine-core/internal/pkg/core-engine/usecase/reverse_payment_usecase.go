@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 	"context"
 	"fmt"
 	"strconv"
@@ -39,7 +40,7 @@ func (u *reversePaymentUsecaseImpl) Execute(ctx context.Context, paymentID strin
 		}
 
 		if payment.Status != valueobject.PaymentStatusCompleted {
-			return fmt.Errorf("payment with status %s cannot be reversed", payment.Status)
+			return fmt.Errorf("%w: payment status is %s", aggregate.ErrPaymentNotReversible, payment.Status)
 		}
 
 		account, err := uow.AccountRepo().GetByIDForUpdate(ctx, payment.AccountID)
@@ -55,6 +56,9 @@ func (u *reversePaymentUsecaseImpl) Execute(ctx context.Context, paymentID strin
 			return fmt.Errorf("failed to list payment transactions: %w", err)
 		}
 
+		if err := aggregate.CheckPaymentReversible(txns); err != nil {
+			return err
+		}
 		if account.State == valueobject.AccountStateClosed {
 			account.State = valueobject.AccountStateActive
 		}
@@ -100,8 +104,17 @@ func (u *reversePaymentUsecaseImpl) Execute(ctx context.Context, paymentID strin
 		if err := uow.TransactionRepo().Create(ctx, reversalTxn); err != nil {
 			return fmt.Errorf("failed to save reversal transaction: %w", err)
 		}
-		if err := PostJournalEntryIfNeeded(ctx, uow, account, reversalTxn); err != nil {
-			return fmt.Errorf("failed to post journal entry: %w", err)
+		// Undo each original posting component by component, so every GL account returns to where
+		// it was. (One cash-versus-principal entry for the whole payment left interest receivable,
+		// penalty income and portfolio wrong for any payment that covered more than principal.)
+		for i := range txns {
+			entry := aggregate.BuildReversalJournalEntry(account, &txns[i], reversalTxn.ID, reversalTxn.CreatedAt)
+			if entry == nil {
+				continue
+			}
+			if err := uow.JournalRepo().Create(ctx, entry); err != nil {
+				return fmt.Errorf("failed to post reversal journal entry: %w", err)
+			}
 		}
 
 		payment.Status = valueobject.PaymentStatusReversed

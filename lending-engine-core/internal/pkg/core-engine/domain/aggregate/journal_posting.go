@@ -2,18 +2,15 @@ package aggregate
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
 )
 
-// BuildJournalEntryIfNeeded evaluates a credit transaction and constructs the matching double-entry entity.JournalEntry if required.
-// This is a pure domain function with no I/O or repository dependencies, strictly adhering to clean DDD boundaries.
-func BuildJournalEntryIfNeeded(account *CreditAccount, txn *entity.CreditTransaction) *entity.JournalEntry {
-	if !account.EnableJournalEntries {
-		return nil
-	}
-
+// journalAccountsFor returns the GL account to debit and the one to credit for a transaction, and
+// false when the transaction type is not posted to the ledger.
+func journalAccountsFor(account *CreditAccount, txn *entity.CreditTransaction) (string, string, bool) {
 	var debitAccountCode string
 	var creditAccountCode string
 
@@ -51,7 +48,7 @@ func BuildJournalEntryIfNeeded(account *CreditAccount, txn *entity.CreditTransac
 			debitAccountCode = account.GLPrincipalPortfolioCode
 			creditAccountCode = account.GLFeeIncomeCode
 		} else {
-			return nil
+			return "", "", false
 		}
 
 	case valueobject.TransactionTypeReversal:
@@ -65,10 +62,24 @@ func BuildJournalEntryIfNeeded(account *CreditAccount, txn *entity.CreditTransac
 		}
 
 	default:
-		return nil
+		return "", "", false
 	}
 
 	if debitAccountCode == "" || creditAccountCode == "" {
+		return "", "", false
+	}
+	return debitAccountCode, creditAccountCode, true
+}
+
+// BuildJournalEntryIfNeeded evaluates a credit transaction and constructs the matching double-entry entity.JournalEntry if required.
+// This is a pure domain function with no I/O or repository dependencies, strictly adhering to clean DDD boundaries.
+func BuildJournalEntryIfNeeded(account *CreditAccount, txn *entity.CreditTransaction) *entity.JournalEntry {
+	if !account.EnableJournalEntries {
+		return nil
+	}
+
+	debitAccountCode, creditAccountCode, ok := journalAccountsFor(account, txn)
+	if !ok {
 		return nil
 	}
 
@@ -84,5 +95,34 @@ func BuildJournalEntryIfNeeded(account *CreditAccount, txn *entity.CreditTransac
 	creditLine := entity.BuildJournalLine(entry.ID, creditAccountCode, string(valueobject.EntryTypeCredit), txn.Amount)
 	entry.Lines = []entity.JournalLine{debitLine, creditLine}
 
+	return entry
+}
+
+// BuildReversalJournalEntry returns the entry that exactly undoes the posting of an original
+// transaction: same GL accounts, debit and credit swapped, same amount. It is linked to the
+// reversal transaction. Reversing a payment posts one of these per allocated component, so each
+// GL account (cash, principal, interest receivable, penalty and fee income) returns to where it
+// was, instead of one cash-versus-principal entry for the whole payment. Returns nil when the
+// original was never posted (journals off, or a type that is not posted).
+func BuildReversalJournalEntry(account *CreditAccount, original *entity.CreditTransaction, reversalTxnID string, at time.Time) *entity.JournalEntry {
+	if !account.EnableJournalEntries {
+		return nil
+	}
+	debitAccountCode, creditAccountCode, ok := journalAccountsFor(account, original)
+	if !ok {
+		return nil
+	}
+
+	entry := entity.BuildJournalEntry(
+		account.CompanyID,
+		account.ID,
+		reversalTxnID,
+		fmt.Sprintf("Reversal of transaction %s of type %s", original.ID, original.TransactionType),
+		at,
+	)
+	entry.Lines = []entity.JournalLine{
+		entity.BuildJournalLine(entry.ID, creditAccountCode, string(valueobject.EntryTypeDebit), original.Amount),
+		entity.BuildJournalLine(entry.ID, debitAccountCode, string(valueobject.EntryTypeCredit), original.Amount),
+	}
 	return entry
 }

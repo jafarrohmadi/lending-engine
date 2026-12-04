@@ -43,6 +43,7 @@ func TestReversePaymentUsecase_Execute(t *testing.T) {
 						ID:              "txn-1",
 						TransactionType: valueobject.TransactionTypeRepaymentPrincipal,
 						Amount:          "200.0000",
+						ScheduleID:      strPtr("sched-1"),
 					},
 				}
 				schedules := []entity.InstallmentSchedule{
@@ -80,7 +81,7 @@ func TestReversePaymentUsecase_Execute(t *testing.T) {
 				journalRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
 				paymentRepo.On("Update", mock.Anything, payment).Return(nil).Once()
 				accountRepo.On("Update", mock.Anything, account).Return(nil).Once()
-				outboxRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
+				outboxRepo.On("Create", mock.Anything, mock.Anything).Return(nil) // PaymentReversed, plus AccountInArrears now that the schedule is really unwound
 
 				fundingRepo.On("ListAllocationsByAccountID", mock.Anything, "acc-123").Return(fundingAllocs, nil).Once()
 				fundingRepo.On("UpdateAllocation", mock.Anything, mock.Anything).Return(nil).Once()
@@ -174,3 +175,5 @@ func TestReversePaymentUsecase_Execute(t *testing.T) {
 		})
 	}
 }
+
+func strPtr(s string) *string { return &s }
