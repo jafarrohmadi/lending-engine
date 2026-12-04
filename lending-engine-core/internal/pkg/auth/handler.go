@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -116,7 +117,9 @@ func startRevokedTokenCleanup(lifecycle fx.Lifecycle, h *AuthHandler) {
 					case <-stop:
 						return
 					case <-ticker.C:
-						_, _ = h.db.ExecContext(context.Background(), `DELETE FROM revoked_tokens WHERE expires_at < CURRENT_TIMESTAMP`)
+						if _, err := h.db.ExecContext(context.Background(), `DELETE FROM revoked_tokens WHERE expires_at < CURRENT_TIMESTAMP`); err != nil {
+							h.log.Error(context.Background(), fmt.Sprintf("revoked token cleanup failed: %v", err))
+						}
 					}
 				}
 			}()
