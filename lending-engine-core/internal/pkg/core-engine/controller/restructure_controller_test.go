@@ -110,3 +110,33 @@ func TestRestructureController_Handle(t *testing.T) {
 		})
 	}
 }
+
+// The new_interest_rate alias must reach the usecase exactly; it went through float64 and was cut to
+// 4 decimals (0.12345 became 0.1235).
+func TestRestructureController_NewInterestRateAliasIsExact(t *testing.T) {
+	cases := map[string]string{
+		`{"new_interest_rate": 0.12345, "new_tenor": 6}`:   "0.12345",
+		`{"new_interest_rate": "0.00041", "new_tenor": 6}`: "0.00041",
+	}
+	for body, want := range cases {
+		m := &mockRestructureUsecase{}
+		m.On("Execute", mock.Anything, "acc_123", want, 6, "", "", "").Return(nil).Once()
+		req := httptest.NewRequest("POST", "/credit-accounts/acc_123/restructure", bytes.NewBufferString(body))
+		rctx := chi.NewRouteContext()
+		rctx.URLParams.Add("id", "acc_123")
+		req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+		w := httptest.NewRecorder()
+		controller.NewRestructureController(m).Handle(w, req)
+		assert.Equal(t, http.StatusOK, w.Code, body)
+		m.AssertExpectations(t)
+	}
+
+	m := &mockRestructureUsecase{}
+	req := httptest.NewRequest("POST", "/credit-accounts/acc_123/restructure", bytes.NewBufferString(`{"new_interest_rate": "abc", "new_tenor": 6}`))
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", "acc_123")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+	w := httptest.NewRecorder()
+	controller.NewRestructureController(m).Handle(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}

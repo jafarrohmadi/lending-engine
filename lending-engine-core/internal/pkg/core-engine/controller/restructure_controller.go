@@ -3,7 +3,6 @@ package controller
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 
 	"github.com/crediq/core/internal/delivery/rest/exception"
 	"github.com/crediq/core/internal/delivery/rest/response"
@@ -21,14 +20,16 @@ func NewRestructureController(uc usecase.RestructureUsecase) *RestructureControl
 	}
 }
 
+// NewInterestRate is an alias of InterestRate. json.Number keeps the literal text, so the rate is
+// not rounded on the way in.
 type RestructureRequest struct {
-	InterestRate                  string   `json:"interest_rate"`
-	NewInterestRate               *float64 `json:"new_interest_rate"`
-	RepaymentNumberOfInstallments int      `json:"repayment_number_of_installments"`
-	NewTenor                      *int     `json:"new_tenor"`
-	RestructureFee                *string  `json:"restructure_fee"`
-	ReamortizationStrategy        *string  `json:"reamortization_strategy"`
-	RestructureFeeHandling        *string  `json:"restructure_fee_handling"`
+	InterestRate                  string       `json:"interest_rate"`
+	NewInterestRate               *json.Number `json:"new_interest_rate"`
+	RepaymentNumberOfInstallments int          `json:"repayment_number_of_installments"`
+	NewTenor                      *int         `json:"new_tenor"`
+	RestructureFee                *string      `json:"restructure_fee"`
+	ReamortizationStrategy        *string      `json:"reamortization_strategy"`
+	RestructureFeeHandling        *string      `json:"restructure_fee_handling"`
 }
 
 func (c *RestructureController) Handle(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +47,7 @@ func (c *RestructureController) Handle(w http.ResponseWriter, r *http.Request) {
 
 	rate := req.InterestRate
 	if rate == "" && req.NewInterestRate != nil {
-		rate = strconv.FormatFloat(*req.NewInterestRate, 'f', 4, 64)
+		rate = req.NewInterestRate.String()
 	}
 
 	installments := req.RepaymentNumberOfInstallments
