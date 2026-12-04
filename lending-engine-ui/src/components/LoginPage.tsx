@@ -7,13 +7,11 @@ interface LoginPageProps {
   onOpenLanding: () => void;
 }
 
-const DEFAULT_EMAIL = 'admin' + '@' + 'crediq.id';
-
 export const LoginPage: React.FC<LoginPageProps> = ({
   onLogin,
   onOpenLanding,
 }) => {
-  const [email, setEmail] = useState(DEFAULT_EMAIL);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +64,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter operator email"
                 className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] dark:border-[#1E2230] bg-[#F7F8FA] dark:bg-[#151822] font-mono text-xs focus:outline-none focus:bg-white dark:focus:bg-[#181B25] focus:border-[#2563EB]"
               />
             </div>

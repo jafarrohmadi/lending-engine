@@ -576,7 +576,9 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
       {activeTab === 'loans' && (
         selectedAccount ? (
           <LoanDetailPage
+            key={selectedAccount.id}
             account={selectedAccount}
+            userRole={engineConfig.authUser?.role}
             transactions={transactions}
             statements={statements}
             journals={journals}

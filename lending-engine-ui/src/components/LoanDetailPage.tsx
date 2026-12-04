@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 import {
   AccountTransaction,
+  AuthUser,
   BillingStatement,
   CreditAccount,
   JournalEntry,
@@ -12,6 +13,7 @@ import { StateMachineTrack, StatusBadge } from './StateMachineBadge';
 
 interface LoanDetailPageProps {
   account: CreditAccount;
+  userRole?: AuthUser['role'];
   transactions: AccountTransaction[];
   statements: BillingStatement[];
   journals: JournalEntry[];
@@ -31,6 +33,7 @@ type LoanSubTab = 'overview' | 'schedule' | 'payments' | 'transactions' | 'state
 
 export const LoanDetailPage: React.FC<LoanDetailPageProps> = ({
   account,
+  userRole,
   transactions,
   statements,
   journals,
@@ -134,7 +137,7 @@ export const LoanDetailPage: React.FC<LoanDetailPageProps> = ({
 
           {/* State-Aware Action Bar (Mambu / LoanPro Pattern) */}
           <div className="flex flex-wrap items-center gap-2">
-            {account.status === 'PENDING' && (
+            {account.status === 'PENDING' && (!userRole || userRole === 'ADMIN' || userRole === 'OPS') && (
               <button
                 onClick={() => onDisburse(account.id)}
                 className="h-8 px-3.5 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"
@@ -144,45 +147,60 @@ export const LoanDetailPage: React.FC<LoanDetailPageProps> = ({
             )}
             {canTransact && (
               <>
-                <button
-                  onClick={() => setSubTab('payments')}
-                  className="h-8 px-3.5 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"
-                >
-                  Record Payment
-                </button>
-                <button
-                  onClick={() => onToggleFreeze(account.id)}
-                  className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#181C27]"
-                >
-                  Freeze
-                </button>
-                <button
-                  onClick={() => onEarlySettle(account.id)}
-                  className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#181C27]"
-                >
-                  Early Settle
-                </button>
-                <button
-                  onClick={() => setShowRestructure((v) => !v)}
-                  className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] text-xs font-medium text-[#2563EB] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30"
-                >
-                  Restructure
-                </button>
-                <button
-                  onClick={() => onWriteOff(account.id)}
-                  className="h-8 px-3 rounded-md border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-[#11131A] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                >
-                  Write-Off
-                </button>
+                {(!userRole || userRole === 'ADMIN' || userRole === 'OPS') && (
+                  <button
+                    onClick={() => setSubTab('payments')}
+                    className="h-8 px-3.5 rounded-md bg-[#111827] hover:bg-[#1F2937] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"
+                  >
+                    Record Payment
+                  </button>
+                )}
+                {(!userRole || userRole === 'ADMIN' || userRole === 'OPS' || userRole === 'RISK') && (
+                  <button
+                    onClick={() => onToggleFreeze(account.id)}
+                    className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#181C27]"
+                  >
+                    Freeze
+                  </button>
+                )}
+                {(!userRole || userRole === 'ADMIN' || userRole === 'OPS') && (
+                  <button
+                    onClick={() => onEarlySettle(account.id)}
+                    className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#181C27]"
+                  >
+                    Early Settle
+                  </button>
+                )}
+                {(!userRole || userRole === 'ADMIN' || userRole === 'OPS' || userRole === 'RISK') && (
+                  <button
+                    onClick={() => setShowRestructure((v) => !v)}
+                    className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-white dark:bg-[#11131A] text-xs font-medium text-[#2563EB] dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                  >
+                    Restructure
+                  </button>
+                )}
+                {(!userRole || userRole === 'ADMIN' || userRole === 'RISK') && (
+                  <button
+                    onClick={() => onWriteOff(account.id)}
+                    className="h-8 px-3 rounded-md border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-[#11131A] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  >
+                    Write-Off
+                  </button>
+                )}
               </>
             )}
-            {account.status === 'FROZEN' && (
+            {account.status === 'FROZEN' && (!userRole || userRole === 'ADMIN' || userRole === 'OPS' || userRole === 'RISK') && (
               <button
                 onClick={() => onToggleFreeze(account.id)}
                 className="h-8 px-3.5 rounded-md bg-[#111827] dark:bg-white dark:text-[#111827] text-white text-xs font-medium"
               >
                 Unfreeze Account
               </button>
+            )}
+            {userRole === 'AUDITOR' && (
+              <span className="h-8 px-3 rounded-md border border-[#E5E7EB] dark:border-[#1E2230] bg-[#F7F8FA] dark:bg-[#151822] text-[11px] font-mono text-slate-500 inline-flex items-center">
+                AUDITOR · Read-Only
+              </span>
             )}
           </div>
         </div>
