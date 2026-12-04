@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+
+	"github.com/crediq/core/pkg/contextdecorator"
 	"fmt"
 	"strconv"
 
@@ -48,7 +50,7 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 		}
 
 		author := "SYSTEM"
-		if userID, ok := ctx.Value("user_id").(string); ok && userID != "" {
+		if userID := contextdecorator.NewContextDecorator().GetUserIDCtx(ctx); userID != "" {
 			author = userID
 		}
 		var remaining float64

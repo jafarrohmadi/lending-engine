@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/crediq/core/pkg/contextdecorator"
+
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
@@ -103,7 +105,7 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 		}
 
 		author := "SYSTEM"
-		if userID, ok := ctx.Value("user_id").(string); ok && userID != "" {
+		if userID := contextdecorator.NewContextDecorator().GetUserIDCtx(ctx); userID != "" {
 			author = userID
 		}
 

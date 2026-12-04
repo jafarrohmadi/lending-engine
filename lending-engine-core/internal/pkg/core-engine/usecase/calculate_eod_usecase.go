@@ -95,7 +95,7 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 		}
 
 		author := "SYSTEM"
-		if userID, ok := ctx.Value("user_id").(string); ok && userID != "" {
+		if userID := contextdecorator.NewContextDecorator().GetUserIDCtx(ctx); userID != "" {
 			author = userID
 		}
 

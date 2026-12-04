@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+
+	"github.com/crediq/core/pkg/contextdecorator"
 	"fmt"
 	"time"
 
@@ -40,7 +42,7 @@ func (u *disburseLoanUsecaseImpl) Execute(ctx context.Context, accountID string,
 
 		now := time.Now()
 		author := "SYSTEM"
-		if userID, ok := ctx.Value("user_id").(string); ok && userID != "" {
+		if userID := contextdecorator.NewContextDecorator().GetUserIDCtx(ctx); userID != "" {
 			author = userID
 		}
 

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"github.com/crediq/core/pkg/contextdecorator"
 	"github.com/crediq/core/pkg/tenant"
 
 	"github.com/jmoiron/sqlx"
@@ -25,12 +26,17 @@ func NewTransactionRepository(ext sqlx.ExtContext) TransactionRepository {
 }
 
 func (r *transactionRepositoryImpl) Create(ctx context.Context, txn *entity.CreditTransaction) error {
+	if txn.CreatedBy == nil {
+		if user := contextdecorator.NewContextDecorator().GetUserIDCtx(ctx); user != "" {
+			txn.CreatedBy = &user
+		}
+	}
 	query := `INSERT INTO credit_transactions (
 		id, company_id, account_id, payment_id, drawdown_id, schedule_id, statement_id,
-		transaction_type, entry_type, amount, currency_code, description, created_at, updated_at
+		transaction_type, entry_type, amount, currency_code, description, created_by, created_at, updated_at
 	) VALUES (
 		:id, :company_id, :account_id, :payment_id, :drawdown_id, :schedule_id, :statement_id,
-		:transaction_type, :entry_type, :amount, :currency_code, :description, :created_at, :updated_at
+		:transaction_type, :entry_type, :amount, :currency_code, :description, :created_by, :created_at, :updated_at
 	)`
 	_, err := sqlx.NamedExecContext(ctx, r.ext, query, txn)
 	return err

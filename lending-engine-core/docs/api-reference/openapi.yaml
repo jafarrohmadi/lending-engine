@@ -161,7 +161,7 @@ components:
         original_due_date: { type: string, format: date-time }
         start_date: { type: string, format: date-time }
         
-        state: { type: string, enum: [PENDING, PAID, LATE, RESTRUCTURED] }
+        state: { type: string, enum: [PENDING, PAID, LATE, RESTRUCTURED, WRITTEN_OFF] }
         
         expected_principal_amount: { type: string, description: "DECIMAL(20,4)" }
         expected_interest_amount: { type: string, description: "DECIMAL(20,4)" }
@@ -223,7 +223,7 @@ components:
         account_id: { type: string, format: uuid }
         statement_date: { type: string, format: date-time }
         due_date: { type: string, format: date-time }
-        state: { type: string, enum: [UNBILLED, ISSUED, PARTIALLY_PAID, PAID, OVERDUE] }
+        state: { type: string, enum: [UNBILLED, ISSUED, PARTIALLY_PAID, PAID, OVERDUE, WRITTEN_OFF] }
         
         previous_balance: { type: string, description: "DECIMAL(20,4)" }
         total_transactions: { type: string, description: "DECIMAL(20,4)" }
@@ -259,11 +259,12 @@ components:
         drawdown_id: { type: string, format: uuid, nullable: true }
         schedule_id: { type: string, format: uuid, nullable: true }
         statement_id: { type: string, format: uuid, nullable: true }
-        transaction_type: { type: string, enum: [DISBURSEMENT, REPAYMENT_PRINCIPAL, REPAYMENT_INTEREST, REPAYMENT_PENALTY, REPAYMENT_FEE, INTEREST_ACCRUAL, PENALTY_ACCRUAL, FEE_CHARGE, OVERPAYMENT, REVERSAL, WRITE_OFF] }
+        transaction_type: { type: string, enum: [DISBURSEMENT, REPAYMENT_PRINCIPAL, REPAYMENT_INTEREST, REPAYMENT_PENALTY, REPAYMENT_FEE, INTEREST_ACCRUAL, PENALTY_ACCRUAL, FEE_CHARGE, OVERPAYMENT, REVERSAL, WRITE_OFF, WRITE_OFF_INTEREST, WRITE_OFF_PENALTY, WRITE_OFF_FEE] }
         entry_type: { type: string, enum: [DEBIT, CREDIT] }
         currency_code: { type: string }
         amount: { type: string, description: "DECIMAL(20,4)" }
         description: { type: string }
+        created_by: { type: string, nullable: true, description: "Id of the signed-in user whose request created the transaction; null for background jobs (EOD) and transactions recorded before 2026-12" }
         created_at: { type: string, format: date-time }
     JournalEntry:
       type: object

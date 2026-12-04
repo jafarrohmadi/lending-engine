@@ -10,5 +10,6 @@ type TransactionView struct {
 	TransactionType string
 	Amount          string
 	CurrencyCode    string
+	CreatedBy       *string
 	CreatedAt       time.Time
 }

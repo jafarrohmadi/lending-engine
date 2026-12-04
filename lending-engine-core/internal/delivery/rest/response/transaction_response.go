@@ -7,14 +7,16 @@ import (
 )
 
 type TransactionResponse struct {
-	ID              string    `json:"id"`
-	CompanyID       string    `json:"company_id"`
-	AccountID       string    `json:"account_id"`
-	EntryType       string    `json:"entry_type"`
-	TransactionType string    `json:"transaction_type"`
-	Amount          string    `json:"amount"`
-	CurrencyCode    string    `json:"currency_code"`
-	CreatedAt       time.Time `json:"created_at"`
+	ID              string `json:"id"`
+	CompanyID       string `json:"company_id"`
+	AccountID       string `json:"account_id"`
+	EntryType       string `json:"entry_type"`
+	TransactionType string `json:"transaction_type"`
+	Amount          string `json:"amount"`
+	CurrencyCode    string `json:"currency_code"`
+	// CreatedBy is the user whose request created the transaction; null for background jobs.
+	CreatedBy *string   `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func BuildTransactionResponse(txn *entity.CreditTransaction) *TransactionResponse {
@@ -26,6 +28,7 @@ func BuildTransactionResponse(txn *entity.CreditTransaction) *TransactionRespons
 		TransactionType: string(txn.TransactionType),
 		Amount:          txn.Amount,
 		CurrencyCode:    txn.CurrencyCode,
+		CreatedBy:       txn.CreatedBy,
 		CreatedAt:       txn.CreatedAt,
 	}
 }

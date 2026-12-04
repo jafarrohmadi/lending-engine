@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/crediq/core/pkg/contextdecorator"
 )
 
 var (
@@ -278,6 +280,8 @@ func RequireAuth(next http.Handler) http.Handler {
 		}
 
 		ctx := WithAuthClaims(r.Context(), claims)
+		// Ledger writes record this user as the author (F-23).
+		ctx = contextdecorator.NewContextDecorator().SetUserIDCtx(ctx, claims.UserID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

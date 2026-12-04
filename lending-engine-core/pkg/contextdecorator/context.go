@@ -13,7 +13,21 @@ type (
 	CtxRequestIDKey     string
 	CtxCompanyIDKey     string
 	CtxIdempotencyKey   string
+	CtxUserIDKey        string
 )
+
+// UserIDContextKey carries the signed-in user's id. RequireAuth sets it; ledger writes read it.
+var UserIDContextKey = CtxUserIDKey("user_id")
+
+// GetUserIDCtx returns the signed-in user's id, or "" for unauthenticated and background work.
+func (c *ContextDecorator) GetUserIDCtx(ctx context.Context) string {
+	v, _ := ctx.Value(UserIDContextKey).(string)
+	return v
+}
+
+func (c *ContextDecorator) SetUserIDCtx(ctx context.Context, val string) context.Context {
+	return context.WithValue(ctx, UserIDContextKey, val)
+}
 
 var (
 	correlationIDCtxKey  = "correlation_id"

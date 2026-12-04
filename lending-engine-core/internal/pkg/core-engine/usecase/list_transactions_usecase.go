@@ -43,6 +43,7 @@ func (u *listTransactionsUsecaseImpl) Execute(ctx context.Context, accountID str
 			TransactionType: string(txn.TransactionType),
 			Amount:          txn.Amount,
 			CurrencyCode:    txn.CurrencyCode,
+			CreatedBy:       txn.CreatedBy,
 			CreatedAt:       txn.CreatedAt,
 		})
 	}

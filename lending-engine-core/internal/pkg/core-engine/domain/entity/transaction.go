@@ -21,8 +21,11 @@ type CreditTransaction struct {
 	ScheduleID      *string                     `db:"schedule_id" json:"schedule_id,omitempty"`
 	StatementID     *string                     `db:"statement_id" json:"statement_id,omitempty"`
 	Description     string                      `db:"description" json:"description"`
-	CreatedAt       time.Time                   `db:"created_at" json:"created_at"`
-	UpdatedAt       time.Time                   `db:"updated_at" json:"updated_at"`
+	// CreatedBy is the id of the user whose request created the transaction; nil for background
+	// jobs such as EOD (F-23).
+	CreatedBy *string   `db:"created_by" json:"created_by,omitempty"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 }
 
 func (CreditTransaction) TableName() string {

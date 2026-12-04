@@ -80,7 +80,8 @@
                             "ISSUED",
                             "PARTIALLY_PAID",
                             "PAID",
-                            "OVERDUE"
+                            "OVERDUE",
+                            "WRITTEN_OFF"
                         ],
                         "type": "string"
                     },
@@ -616,6 +617,11 @@
                         "format": "date-time",
                         "type": "string"
                     },
+                    "created_by": {
+                        "description": "Id of the signed-in user whose request created the transaction; null for background jobs (EOD) and transactions recorded before 2026-12",
+                        "nullable": true,
+                        "type": "string"
+                    },
                     "currency_code": {
                         "type": "string"
                     },
@@ -665,7 +671,10 @@
                             "FEE_CHARGE",
                             "OVERPAYMENT",
                             "REVERSAL",
-                            "WRITE_OFF"
+                            "WRITE_OFF",
+                            "WRITE_OFF_INTEREST",
+                            "WRITE_OFF_PENALTY",
+                            "WRITE_OFF_FEE"
                         ],
                         "type": "string"
                     }
@@ -965,7 +974,8 @@
                             "PENDING",
                             "PAID",
                             "LATE",
-                            "RESTRUCTURED"
+                            "RESTRUCTURED",
+                            "WRITTEN_OFF"
                         ],
                         "type": "string"
                     },

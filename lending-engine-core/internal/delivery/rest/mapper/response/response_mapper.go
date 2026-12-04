@@ -152,6 +152,7 @@ func ToTransactionResponse(v *view.TransactionView) *response.TransactionRespons
 		TransactionType: v.TransactionType,
 		Amount:          v.Amount,
 		CurrencyCode:    v.CurrencyCode,
+		CreatedBy:       v.CreatedBy,
 		CreatedAt:       v.CreatedAt,
 	}
 }
