@@ -9,7 +9,7 @@ Live URL: **https://crediq.id/vcc/**
 | Treasury Action | Core Engine Endpoint | Financial Effect |
 | :--- | :--- | :--- |
 | Connect Treasury Session | `POST /api/v1/auth/login` | Issues HS256 JWT + tenant `company_id` |
-| Provision Revolving VCC Product | `POST /api/v1/funding`, `POST /api/v1/products` | Creates `STATEMENT_BASED` revolving product with billing cut-off & due day |
+| Provision Revolving VCC Product | `POST /api/v1/products` (the IDR liquidity pool is seeded by migration 000009) | Creates `STATEMENT_BASED` revolving product with billing cut-off & due day |
 | Issue Virtual Corporate Card | `POST /api/v1/credit-accounts` + `POST /api/v1/credit-accounts/{id}/disburse` | Opens revolving credit line (`ACTIVE`) with real-time available limit |
 | Authorize Merchant Swipe | `POST /api/v1/credit-accounts/{id}/drawdowns/authorize` | Two-phase hold reserving corporate card limit (`AUTHORIZED`) |
 | Settle Merchant Capture | `POST /api/v1/credit-accounts/{id}/drawdowns/{drawdown_id}/settle` | Finalizes capture (`SETTLED`) & posts balanced double-entry GL journal |
@@ -23,3 +23,6 @@ cd apps/vcc-corporate
 python3 -m http.server 5182
 # Open http://localhost:5182 and point API Base URL to http://localhost:5175 (or https://crediq.id)
 ```
+
+
+The page signs in as the demo **OPS** user (`ops@crediq.id`). It no longer uses ADMIN, whose token works for every company on the deployment. The demo password is still in the page, so run the demo on a deployment that holds only demo data.

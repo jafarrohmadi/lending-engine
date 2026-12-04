@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"github.com/crediq/core/pkg/validation"
 
 	"github.com/crediq/core/internal/pkg/module/application/command"
 	"github.com/crediq/core/internal/pkg/module/domain/aggregate"
@@ -37,6 +38,10 @@ func (u *createProductUsecaseImpl) Execute(ctx context.Context, cmd command.Crea
 	)
 
 	// Map the rest of the 30+ configuration fields
+	if err := validateProductRates(cmd.InterestRate, cmd.PenaltyRate, cmd.EnableInterestPenaltyCap, cmd.InterestPenaltyCapPercentage); err != nil {
+		return nil, err
+	}
+
 	defaultNum := func(v string) string {
 		if v == "" {
 			return "0"
@@ -88,4 +93,26 @@ func (u *createProductUsecaseImpl) Execute(ctx context.Context, cmd command.Crea
 	}
 
 	return product, nil
+}
+
+// validateProductRates rejects rates that were almost certainly typed as percentages. The engine
+// reads them as fractions: interest_rate 0.12 is 12% a year, penalty_rate 0.001 is 0.1% a day,
+// and a cap of 1.0 is 100% of the principal. The demo app once sent a cap of "100", which the
+// engine read as 10,000% and so never capped anything.
+func validateProductRates(interestRate, penaltyRate string, capEnabled bool, capPercentage string) error {
+	if err := validation.Fraction("interest_rate", interestRate, 5, true); err != nil {
+		return err
+	}
+	if err := validation.Fraction("penalty_rate", penaltyRate, 1, true); err != nil {
+		return err
+	}
+	if capEnabled {
+		if capPercentage == "" {
+			return fmt.Errorf("%w: interest_penalty_cap_percentage is required when the cap is enabled (1.0 means 100%%)", validation.ErrInvalid)
+		}
+		if err := validation.Fraction("interest_penalty_cap_percentage", capPercentage, 10, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }

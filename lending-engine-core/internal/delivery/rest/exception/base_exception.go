@@ -1,10 +1,11 @@
 package exception
 
 import (
-	"github.com/crediq/core/pkg/safeurl"
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/crediq/core/pkg/safeurl"
+	"github.com/crediq/core/pkg/validation"
 	"strings"
 
 	"github.com/crediq/core/internal/delivery/rest/response"
@@ -16,6 +17,7 @@ import (
 var unprocessableErrors = []error{
 	aggregate.ErrSimulationProductOrigination,
 	aggregate.ErrCurrencyMismatch,
+	validation.ErrInvalid,
 	safeurl.ErrUnsafeURL,
 	aggregate.ErrPaymentNotReversible,
 	aggregate.ErrSettlementAmountMismatch,

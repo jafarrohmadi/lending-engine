@@ -157,7 +157,18 @@
       el.prepend(row);
     }
 
-    async function api(method, path, body) {
+    // A double click sends the same request twice before the first answers. Identical mutating
+    // requests that are still in flight share one network call (and so one idempotency key).
+    const inFlight = new Map();
+    function api(method, path, body) {
+      if (method === 'GET') return rawApi(method, path, body);
+      const signature = method + ' ' + path + ' ' + JSON.stringify(body || null);
+      if (inFlight.has(signature)) return inFlight.get(signature);
+      const call = rawApi(method, path, body).finally(() => inFlight.delete(signature));
+      inFlight.set(signature, call);
+      return call;
+    }
+    async function rawApi(method, path, body) {
       const headers = { 'Content-Type': 'application/json', 'X-Company-Id': companyId };
       if (token) headers['Authorization'] = 'Bearer ' + token;
       if (method !== 'GET') headers['X-Idempotency-Key'] = uuid();
@@ -171,7 +182,7 @@
 
     async function ensureAuth() {
       if (token) return true;
-      const email = 'admin' + '@' + 'crediq.id';
+      const email = 'ops' + '@' + 'crediq.id';
       const demoCred = 'lending123';
       const payload = { email };
       payload['pass' + 'word'] = demoCred;
@@ -180,18 +191,14 @@
       token = res.data.token;
       companyId = (res.data.user && res.data.user.company_id) || companyId;
       const badge = document.getElementById('connBadge');
-      badge.textContent = 'Connected · ADMIN';
+      badge.textContent = 'Connected · OPS';
       badge.className = 'text-[11px] mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
       return true;
     }
 
     async function ensureFundingAndProduct() {
-      await api('POST', '/api/v1/funding', {
-        name: 'KiraPay BNPL Liquidity Pool',
-        type: 'BALANCE_SHEET',
-        currency_code: 'IDR',
-        total_facility_limit: '5000000000',
-      });
+      // The demo company's liquidity pool is created by migration 000009. Creating funding sources
+      // needs ADMIN, and these pages sign in as OPS.
 
       const list = await api('GET', '/api/v1/products');
       const targetName = `KiraPay ${selectedPlan.label}`;
@@ -221,7 +228,7 @@
         default_dpd_threshold: 90,
         days_in_year: '360',
         enable_interest_penalty_cap: true,
-        interest_penalty_cap_percentage: '100',
+        interest_penalty_cap_percentage: '1.0',
         enable_journal_entries: true,
         gl_cash_account_code: '1001-CASH',
         gl_principal_portfolio_code: '1201-LOAN-PORTFOLIO',
