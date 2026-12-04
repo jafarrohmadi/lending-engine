@@ -22,6 +22,21 @@ type outboxRelayWorkerImpl struct {
 	conn       *amqp.Connection
 	log        logger.ILogger
 	cancel     context.CancelFunc
+	// now is the clock used for retry times (nil means time.Now); tests set it.
+	now func() time.Time
+}
+
+// brokerPublisher is the part of *amqp.Channel the relay uses, so batches can be tested without a
+// broker.
+type brokerPublisher interface {
+	PublishWithContext(ctx context.Context, exchange, key string, mandatory, immediate bool, msg amqp.Publishing) error
+}
+
+func (w *outboxRelayWorkerImpl) clock() time.Time {
+	if w.now != nil {
+		return w.now()
+	}
+	return time.Now()
 }
 
 func NewOutboxRelayWorker(
@@ -133,7 +148,7 @@ func brokerRetryDelay(attempts int) time.Duration {
 	return delay
 }
 
-func (w *outboxRelayWorkerImpl) processBatch(ctx context.Context, ch *amqp.Channel) {
+func (w *outboxRelayWorkerImpl) processBatch(ctx context.Context, ch brokerPublisher) {
 	events, err := w.outboxRepo.ClaimForBroker(ctx, brokerBatchSize, brokerMaxAttempts, brokerClaimTimeout)
 	if err != nil {
 		w.log.Error(ctx, fmt.Sprintf("Failed to claim pending outbox events: %v", err))
@@ -177,7 +192,7 @@ func (w *outboxRelayWorkerImpl) processBatch(ctx context.Context, ch *amqp.Chann
 			} else {
 				w.log.Error(ctx, fmt.Sprintf("Failed to publish event %s (attempt %d): %v", event.ID, attempts, err))
 			}
-			if markErr := w.outboxRepo.MarkPublishFailed(ctx, event.ID, time.Now().Add(brokerRetryDelay(attempts)), err.Error()); markErr != nil {
+			if markErr := w.outboxRepo.MarkPublishFailed(ctx, event.ID, w.clock().Add(brokerRetryDelay(attempts)), err.Error()); markErr != nil {
 				w.log.Error(ctx, fmt.Sprintf("Could not record the failed publish of event %s: %v", event.ID, markErr))
 			}
 			continue
