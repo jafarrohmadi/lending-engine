@@ -270,121 +270,85 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
       {/* ==================== 1. DASHBOARD ==================== */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          {/* Executive Portfolio Hero Card (Mercury "Am I Okay?" Row) */}
-          <div className="p-1.5 rounded-[18px] bg-slate-900/[0.03] dark:bg-white/[0.03] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.07]">
-            <div className="rounded-[12px] bg-white dark:bg-[#11131A] ring-1 ring-slate-900/[0.05] dark:ring-white/[0.06] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <span className="font-medium">Net Portfolio Outstanding</span>
-                  <span>·</span>
-                  <span className="font-mono text-[11px]">{businessDate}</span>
-                </div>
-                <div className="flex flex-wrap items-baseline gap-3">
-                  <span className="text-3xl sm:text-4xl font-semibold font-mono tracking-tight tabular-nums text-[#0F172A] dark:text-white">
-                    {formatIDR(portfolio.totalOutstanding)}
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-medium">
-                    <CheckCircle2 className="w-3 h-3" />
-                    {collectionRate}% recovered · GL Balanced
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  {accounts.filter((a) => a.status !== 'PENDING').length} active disbursed accounts ·{' '}
-                  {formatCompactIDR(portfolio.totalDebits)} DR = {formatCompactIDR(portfolio.totalCredits)} CR
-                </p>
+          {/* Executive Portfolio Summary */}
+          <div className="rounded-lg bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.08em] text-slate-500">
+                <span>Net Portfolio Outstanding</span>
+                <span>·</span>
+                <span>{businessDate}</span>
               </div>
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="text-3xl sm:text-4xl font-semibold font-mono tracking-tight tabular-nums text-[#09090B] dark:text-white">
+                  {formatIDR(portfolio.totalOutstanding)}
+                </span>
+                <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
+                  {collectionRate}% recovered
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                {accounts.filter((a) => a.status !== 'PENDING').length} disbursed of {accounts.length} accounts
+              </p>
+            </div>
 
-              {/* Clean SVG Collection Velocity Sparkline */}
-              <div className="flex items-center gap-5 shrink-0">
-                <div className="hidden sm:block">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
-                    Repayment Velocity (30d)
-                  </div>
-                  <svg width="168" height="44" viewBox="0 0 168 44" className="overflow-visible">
-                    <defs>
-                      <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#2563EB" stopOpacity="0.18" />
-                        <stop offset="100%" stopColor="#2563EB" stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M 2 36 L 26 30 L 50 32 L 74 22 L 98 24 L 122 14 L 146 16 L 166 6 L 166 42 L 2 42 Z"
-                      fill="url(#sparkFill)"
-                    />
-                    <path
-                      d="M 2 36 L 26 30 L 50 32 L 74 22 L 98 24 L 122 14 L 146 16 L 166 6"
-                      fill="none"
-                      stroke="#2563EB"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <circle cx="166" cy="6" r="3" fill="#2563EB" />
-                  </svg>
+            {/* Real General Ledger Balance Verification (No fake sparkline) */}
+            <div className="flex items-center gap-6 lg:border-l lg:border-[#E5E7EB] dark:lg:border-[#1E2230] lg:pl-6 text-xs font-mono shrink-0">
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">GL Debits</div>
+                <div className="text-sm font-semibold tabular-nums text-[#09090B] dark:text-white mt-0.5">
+                  {formatCompactIDR(portfolio.totalDebits)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">GL Credits</div>
+                <div className="text-sm font-semibold tabular-nums text-[#09090B] dark:text-white mt-0.5">
+                  {formatCompactIDR(portfolio.totalCredits)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Ledger</div>
+                <div className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                  {Math.abs(portfolio.totalDebits - portfolio.totalCredits) < 1 ? 'Balanced' : 'Drift'}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* 4 Distinct Hairline KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Unified 4-Column Hairline KPI Ledger Strip */}
+          <div className="rounded-lg bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E7EB] dark:divide-[#1E2230]">
             {[
               {
                 label: 'Principal Disbursed',
                 value: formatCompactIDR(portfolio.totalPrincipalDisbursed),
                 meta: `${accounts.filter((a) => a.status !== 'PENDING').length} of ${accounts.length} accounts`,
-                pct: 100,
-                bar: 'bg-[#111827] dark:bg-slate-200',
               },
               {
                 label: 'Total Collected',
                 value: formatCompactIDR(portfolio.totalCollected),
                 meta: `${collectionRate}% recovery · FIFO`,
-                pct: collectionRate,
-                bar: 'bg-emerald-600',
-                positive: true,
               },
               {
                 label: 'Available Funding',
                 value: formatCompactIDR(availableFacility),
                 meta: `${facilityUtilization}% of ${formatCompactIDR(totalFacility)} used`,
-                pct: 100 - facilityUtilization,
-                bar: 'bg-[#2563EB]',
               },
               {
                 label: 'Accrued Penalties',
                 value: formatCompactIDR(portfolio.totalPenalty),
                 meta: `${portfolio.overdueCount} delinquent account(s)`,
-                pct: portfolio.overdueCount > 0 ? 45 : 0,
-                bar: 'bg-rose-500',
                 danger: portfolio.overdueCount > 0,
               },
             ].map((kpi) => (
-              <div
-                key={kpi.label}
-                className="rounded-xl bg-white dark:bg-[#11131A] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.07] p-4 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-              >
+              <div key={kpi.label} className="p-4 sm:p-5 space-y-1.5">
                 <div className="text-[11px] font-medium text-slate-500">{kpi.label}</div>
                 <div
-                  className={`text-2xl font-semibold font-mono tabular-nums tracking-tight ${
-                    kpi.danger
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : kpi.positive
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-[#0F172A] dark:text-white'
+                  className={`text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-tight ${
+                    kpi.danger ? 'text-rose-600 dark:text-rose-400' : 'text-[#09090B] dark:text-white'
                   }`}
                 >
                   {kpi.value}
                 </div>
-                <div className="space-y-1.5">
-                  <div className="h-1 rounded-full bg-slate-100 dark:bg-[#1C202E] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${kpi.bar}`}
-                      style={{ width: `${Math.max(4, kpi.pct)}%` }}
-                    />
-                  </div>
-                  <div className="text-[11px] text-slate-400">{kpi.meta}</div>
-                </div>
+                <div className="text-[11px] font-mono text-slate-400">{kpi.meta}</div>
               </div>
             ))}
           </div>
