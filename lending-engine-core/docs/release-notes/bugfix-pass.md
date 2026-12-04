@@ -24,5 +24,7 @@ Each item names the finding id used in `.kiro/specs/security-fixes/findings.md` 
 - **F-34** Webhooks were never delivered (shared outbox status, a row type missing `updated_at`, sender not deployed). The relay now claims rows atomically, backs off exponentially and gives up after 10 tries; webhook delivery runs in the HTTP server.
 - **F-18** Statements on short months, no duplicate statement on an EOD rerun, and one failing account no longer stops EOD.
 
+- **F-28** Product creation rejects an empty or YEARS `repayment_period_unit` with 422 (statement products may omit it). Those units made flat interest cover N days or N years while due dates moved monthly. Products already stored with such a unit are not changed.
+- STATEMENT_ISSUED and ACCOUNT_DRAWDOWN_AUTHORIZED are now domain events written through the outbox mapper. Their payloads are unchanged.
 ## Not changed (needs a decision, see findings)
-F-16, F-17, F-22, F-29 (interest semantics, write-off amount, rate units) and the float arithmetic (F-27) are open.
+F-16, F-17, F-22 (interest semantics, write-off amount) and the float arithmetic (F-27) are open.
