@@ -260,3 +260,88 @@ func TestLifecycle_InstallmentAndBullet(t *testing.T) {
 		})
 	}
 }
+
+func (l *lifecycle) statementSnapshot() []string {
+	stmts, err := repository.NewBillingStatementRepository(l.db).ListByAccountID(l.ctx, l.account)
+	require.NoError(l.t, err)
+	var out []string
+	for _, s := range stmts {
+		out = append(out, fmt.Sprintf("%s due %s/%s/%s/%s paid %s/%s/%s/%s", s.StatementDate.Format("2006-01-02"),
+			s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt,
+			s.PaidPrincipalAmt, s.PaidInterestAmt, s.PaidFeeAmt, s.PaidPenaltyAmt))
+	}
+	return out
+}
+
+func (l *lifecycle) statementOutstanding() decimal.Money {
+	stmts, err := repository.NewBillingStatementRepository(l.db).ListByAccountID(l.ctx, l.account)
+	require.NoError(l.t, err)
+	total := decimal.Zero()
+	for _, s := range stmts {
+		for _, pair := range [][2]string{{s.DuePrincipalAmt, s.PaidPrincipalAmt}, {s.DueInterestAmt, s.PaidInterestAmt}, {s.DueFeeAmt, s.PaidFeeAmt}, {s.DuePenaltyAmt, s.PaidPenaltyAmt}} {
+			total = total.Add(decimal.NonNegative(decimal.MustParse(pair[0]).Sub(decimal.MustParse(pair[1]))))
+		}
+	}
+	return total
+}
+
+// ledger-and-eod 2.3 for a revolving card: activation, a drawdown authorized and settled, the
+// statement run, a partial payment and its reversal, a payment of everything billed plus 50,000 and
+// its reversal. The ledger reconciles after every step.
+func TestLifecycle_Statement(t *testing.T) {
+	db := newTestDB(t)
+	_, err := db.Exec(`INSERT INTO companies (id, name) VALUES ('co-life', 'Lifecycle Co')`)
+	require.NoError(t, err)
+	var eod usecase.CalculateEODUsecase
+	c := newClient(t, newTestRouter(t, db, &eod), "ADMIN", "co-life")
+	l := &lifecycle{t: t, db: db, c: c, eod: eod, ctx: asCompany("co-life")}
+
+	c.data(http.MethodPost, "/api/v1/funding", `{"name":"Pool","type":"BALANCE_SHEET","currency_code":"IDR","total_facility_limit":"1000000000"}`, http.StatusCreated)
+	p := c.data(http.MethodPost, "/api/v1/products", fmt.Sprintf(`{"name":"Card","repayment_structure":"STATEMENT_BASED","currency_code":"IDR",
+		"min_loan_amount":"100000","max_loan_amount":"100000000","min_tenor":1,"max_tenor":12,
+		"interest_rate":"0.2400","interest_type":"DECLINING_BALANCE","penalty_rate":"0.0010",
+		"repayment_allocation_order":"PENALTY,FEE,INTEREST,PRINCIPAL","minimum_payment_percentage":"0.10",
+		"overpayment_handling":"ADVANCE_PAYMENT","default_dpd_threshold":90,"statement_due_days":15,"days_in_year":"365",
+		"enable_journal_entries":true,"enable_interest_penalty_cap":true,"interest_penalty_cap_percentage":"1.0",
+		"gl_cash_account_code":%q,"gl_principal_portfolio_code":%q,"gl_interest_receivable_code":%q,
+		"gl_interest_income_code":%q,"gl_penalty_income_code":%q,"gl_fee_income_code":%q,
+		"gl_bad_debt_expense_code":%q,"gl_advance_payment_code":%q}`,
+		glCash, glPortfolio, glIntRecv, glIntIncome, glPenIncome, glFeeIncome, glBadDebt, glAdv), http.StatusCreated)
+
+	// Bill 10 days from now (days 29 to 31 do not exist in every month, so move to the 1st).
+	billing := time.Now().AddDate(0, 0, 10)
+	if billing.Day() > 28 {
+		billing = time.Date(billing.Year(), billing.Month()+1, 1, 12, 0, 0, 0, billing.Location())
+	}
+	acc := c.data(http.MethodPost, "/api/v1/credit-accounts", fmt.Sprintf(
+		`{"credit_product_id":%q,"user_id":"cardholder","currency_code":"IDR","credit_limit":"20000000.0000","billing_cycle_date":%d}`,
+		p["id"], billing.Day()), http.StatusCreated)
+	l.account = acc["id"].(string)
+
+	l.disburse()
+	l.reconcile("card activated")
+
+	hold := c.data(http.MethodPost, "/api/v1/credit-accounts/"+l.account+"/drawdowns/authorize", `{"amount":"2500000.0000"}`, http.StatusOK)
+	l.reconcile("drawdown authorized")
+	holdID, _ := hold["drawdown_id"].(string)
+	require.NotEmpty(t, holdID, "authorize response: %v", hold)
+	c.data(http.MethodPost, "/api/v1/credit-accounts/"+l.account+"/drawdowns/"+holdID+"/settle", `{"amount":"2500000.0000"}`, http.StatusOK)
+	l.reconcile("drawdown settled")
+
+	l.runEOD(billing)
+	l.reconcile("statement run")
+	require.NotEmpty(t, l.statementSnapshot(), "a statement is issued on the billing day")
+
+	before := l.statementSnapshot()
+	l.pay(decimal.MustParse("100000"))
+	l.reconcile("partial payment")
+	l.reverse(l.lastPaymentID())
+	l.reconcile("partial payment reversed")
+	require.Equal(t, before, l.statementSnapshot(), "reversal restores the statements")
+
+	l.pay(l.statementOutstanding().Add(decimal.MustParse("50000")))
+	l.reconcile("statement paid with 50,000 extra")
+	l.reverse(l.lastPaymentID())
+	l.reconcile("full payment reversed")
+	require.Equal(t, before, l.statementSnapshot(), "reversal restores the statements")
+}
