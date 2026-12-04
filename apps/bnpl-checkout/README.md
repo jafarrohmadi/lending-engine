@@ -23,4 +23,4 @@ python3 -m http.server 5181
 ```
 
 
-The page signs in as the demo **OPS** user (`ops@crediq.id`). It no longer uses ADMIN, whose token works for every company on the deployment. The demo password is still in the page, so run the demo on a deployment that holds only demo data.
+The page signs in as the demo **OPS** user (`ops@crediq.id`). It no longer uses ADMIN, whose token works for every company on the deployment. No password is written in the page: enter the OPS password of the deployment (`DEMO_USER_PASS`) in the sign-in fields. It is kept only in memory and cleared after sign-in.

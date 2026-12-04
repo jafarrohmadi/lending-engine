@@ -59,6 +59,16 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1">Core Engine API Base URL</label>
             <input id="apiBase" value="" placeholder="(same origin — https://crediq.id)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm mono focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
           </div>
+          <!-- The password is typed by the person running the demo and kept only in memory: it is
+               not written in this page, which anyone can read. -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Merchant (OPS) Email</label>
+            <input id="authEmail" value="ops@crediq.id" autocomplete="username" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm mono focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+            <input id="authPassword" type="password" value="" autocomplete="current-password" placeholder="DEMO_USER_PASS of this deployment" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm mono focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+          </div>
         </div>
 
         <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -109,13 +119,13 @@
         </p>
 
         <button id="connectBtn" class="w-full py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 font-bold text-xs transition">
-          1-Click Demo Merchant Auth (POST /api/v1/auth/login)
+          Sign In as Merchant (POST /api/v1/auth/login)
         </button>
 
         <div class="border-t border-slate-800 pt-3">
           <div class="text-[11px] mono uppercase tracking-wider text-slate-400 mb-2">Live HTTP Audit Trace</div>
           <div id="traceLog" class="space-y-2 max-h-[380px] overflow-y-auto text-[11px] mono">
-            <div class="text-slate-500">Click "1-Click Demo Merchant Auth" or "Complete BNPL Checkout" to watch live API calls...</div>
+            <div class="text-slate-500">Enter the merchant password, then click "Sign In as Merchant" or "Complete BNPL Checkout" to watch live API calls...</div>
           </div>
         </div>
       </div>
@@ -194,12 +204,16 @@
 
     async function ensureAuth() {
       if (token) return true;
-      const email = 'ops' + '@' + 'crediq.id';
-      const demoCred = 'lending123';
-      const payload = { email };
-      payload['pass' + 'word'] = demoCred;
-      const res = await api('POST', '/api/v1/auth/login', payload);
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      if (!email || !password) {
+        addTrace('POST', '/api/v1/auth/login', 0, 'Enter the merchant email and password first.');
+        document.getElementById('authPassword').focus();
+        return false;
+      }
+      const res = await api('POST', '/api/v1/auth/login', { email, password });
       if (!res.ok) return false;
+      document.getElementById('authPassword').value = '';
       token = res.data.token;
       companyId = (res.data.user && res.data.user.company_id) || companyId;
       const badge = document.getElementById('connBadge');
