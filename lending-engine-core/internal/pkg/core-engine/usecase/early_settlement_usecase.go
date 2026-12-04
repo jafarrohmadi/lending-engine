@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
@@ -57,7 +58,8 @@ func (u *earlySettlementUsecaseImpl) GetQuote(ctx context.Context, accountID str
 			return fmt.Errorf("failed to get schedules: %w", err)
 		}
 
-		p, i, f, pen, w, tot := account.GenerateEarlySettlementQuote(schedules)
+		// Interest is charged only as far as it has been earned today (F-16); the rest is waived.
+		p, i, f, pen, w, tot := account.GenerateEarlySettlementQuote(schedules, time.Now())
 
 		resp = &EarlySettlementQuoteResponse{
 			PrincipalOutstanding:  strconv.FormatFloat(p, 'f', 4, 64),
@@ -88,7 +90,8 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 			return fmt.Errorf("failed to get schedules: %w", err)
 		}
 
-		_, _, _, _, _, totalQuoteAmt := account.GenerateEarlySettlementQuote(schedules)
+		now := time.Now()
+		_, _, _, _, _, totalQuoteAmt := account.GenerateEarlySettlementQuote(schedules, now)
 		if totalQuoteAmt <= 0 {
 			return fmt.Errorf("nothing to settle: outstanding balance is 0")
 		}
@@ -104,7 +107,12 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 			author = userID
 		}
 
-		transactions, err := account.ExecuteEarlySettlement(schedules, author)
+		existing, err := uow.TransactionRepo().ListByAccountID(ctx, accountID)
+		if err != nil {
+			return fmt.Errorf("failed to list transactions: %w", err)
+		}
+
+		transactions, err := account.ExecuteEarlySettlement(schedules, now, RecognizedInterest(existing), author)
 		if err != nil {
 			return err
 		}
@@ -128,7 +136,10 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 		// Save transactions and post journals
 		for _, txn := range transactions {
 			t := txn
-			t.PaymentID = &payment.ID
+			// The catch-up interest recognition is income, not part of the payment.
+			if t.TransactionType != valueobject.TransactionTypeInterestAccrual {
+				t.PaymentID = &payment.ID
+			}
 			if err := uow.TransactionRepo().Create(ctx, &t); err != nil {
 				return fmt.Errorf("failed to save transaction: %w", err)
 			}

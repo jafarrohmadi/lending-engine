@@ -301,21 +301,14 @@ This section documents all 9 event types emitted by `lending-engine-core`, match
 
 ```json
 {
+  "statement_id": "01J7Z5X4Y3Z2W1V0U9T8S7R6QC",
   "account_id": "uuid",
-  "company_id": "uuid",
-  "statement_id": "uuid",
-  "billing_cycle": "2025-01",
-  "cut_off_date": "2025-01-25",
-  "due_date": "2025-02-15",
-  "total_drawdowns": "2500.00",
-  "interest_charged": "50.00",
-  "fees_charged": "10.00",
-  "total_amount_due": "2560.00",
-  "minimum_payment_due": "256.00",
-  "available_credit_after": "2440.00",
-  "issued_at": "2025-01-25T01:00:00Z"
+  "statement_date": "2025-01-25T00:05:00+07:00",
+  "due_date": "2025-02-09T00:05:00+07:00"
 }
 ```
+
+Amounts (totals, minimum payment) are not in the event. Read them with `GET /api/v1/credit-accounts/{account_id}/statements`. The schema is `docs/reference/event-schemas/statement_issued.schema.json`.
 
 ---
 
@@ -345,6 +338,8 @@ This section documents all 9 event types emitted by `lending-engine-core`, match
 
 **Trigger:** An account in `DEFAULT` state has remained unresolved for more than 180 days. The system automatically transitions the account to `WRITE_OFF`, and all remaining outstanding balance is written off (removed from receivables). This can also be triggered manually by an administrator.
 
+Amounts: `principal_written_off` is the outstanding principal balance; `interest_written_off` is interest the ledger recognised and was not paid (scheduled interest not yet earned is cleared without being counted); `penalty_written_off` and `fee_written_off` are the unpaid penalty and fee. After the event, every due amount on the account is 0.
+
 **Payload Schema:**
 
 ```json
@@ -356,6 +351,7 @@ This section documents all 9 event types emitted by `lending-engine-core`, match
   "principal_written_off": "1500.00",
   "interest_written_off": "180.00",
   "penalty_written_off": "60.00",
+  "fee_written_off": "0.00",
   "written_off_at": "2025-08-10T00:15:00Z"
 }
 ```

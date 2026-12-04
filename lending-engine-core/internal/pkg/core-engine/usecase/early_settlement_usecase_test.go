@@ -3,6 +3,7 @@ package usecase_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
@@ -41,6 +42,9 @@ func TestEarlySettlementUsecase_GetQuote(t *testing.T) {
 						State:           valueobject.ScheduleStatePending,
 						DuePrincipalAmt: "1000.0000",
 						DueInterestAmt:  "100.0000",
+						// Due yesterday, so its interest is fully earned and charged.
+						ExpectedInterestAmt: "100.0000",
+						DueDate:             time.Now().AddDate(0, 0, -1),
 					},
 				}
 				accountRepo.On("GetByID", mock.Anything, "acc-123").Return(account, nil).Once()
@@ -107,6 +111,8 @@ func TestEarlySettlementUsecase_Execute(t *testing.T) {
 						State:           valueobject.ScheduleStatePending,
 						DuePrincipalAmt: "1000.0000",
 						DueInterestAmt:  "100.0000",
+						ExpectedInterestAmt: "100.0000",
+						DueDate:             time.Now().AddDate(0, 0, -1),
 					},
 				}
 				fundingSources := []aggregate.FundingSource{
@@ -130,8 +136,11 @@ func TestEarlySettlementUsecase_Execute(t *testing.T) {
 				accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-123").Return(account, nil).Once()
 				scheduleRepo.On("ListByAccountID", mock.Anything, "acc-123").Return(schedules, nil).Once()
 				paymentRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
-				txnRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Times(2)
-				journalRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Times(2)
+				// No interest was recognised yet, so settlement first books the 100 earned
+				// (INTEREST_ACCRUAL), then repays principal and interest: 3 transactions, 3 journals.
+				txnRepo.On("ListByAccountID", mock.Anything, "acc-123").Return([]entity.CreditTransaction(nil), nil).Once()
+				txnRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Times(3)
+				journalRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Times(3)
 				scheduleRepo.On("Update", mock.Anything, mock.Anything).Return(nil).Once()
 				accountRepo.On("Update", mock.Anything, account).Return(nil).Once()
 				outboxRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Times(2)

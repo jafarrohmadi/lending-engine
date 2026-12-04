@@ -51,12 +51,12 @@ Interest per period = Total Interest / number_of_installments
 | `WEEK` | 7 |
 | `YEAR` | `days_in_year` value |
 
-**Accrual Timing:** Calculated **once at origination** (disbursement). `ExpectedInterestAmt` and `DueInterestAmt` on every installment schedule are set immediately. The EOD process does **not** modify interest for FLAT loans.
+**Accrual Timing:** Calculated **once at origination** (disbursement). `ExpectedInterestAmt` and `DueInterestAmt` on every installment schedule are set immediately. The EOD process does **not** change what the borrower owes; it only recognises the earned part in the ledger (see "Interest recognition" below).
 
 ---
 
 ### DECLINING_BALANCE Interest
-In a `DECLINING_BALANCE` structure, interest is calculated on the **remaining outstanding principal** using the annuity (PMT) formula. A full amortization table is generated upfront at disbursement; the EOD process then accrues the actual daily interest each day.
+In a `DECLINING_BALANCE` structure, interest is calculated on the **remaining outstanding principal** using the annuity (PMT) formula. A full amortization table is generated upfront at disbursement, and that table is the interest the borrower pays.
 
 #### Upfront Projection (Amortization Table)
 
@@ -72,13 +72,25 @@ For each period i:
 ```
 > The final installment's principal is clamped to the remaining outstanding balance to eliminate rounding drift.
 
-#### Daily EOD Accrual
+**Accrual Timing:** The schedule is what the borrower owes. EOD does **not** add daily interest on top of it (owner decision F-17, 2026-12-04; before, DECLINING_BALANCE loans were charged the scheduled interest plus a daily accrual on the balance, about twice the interest).
+
+---
+
+### Interest recognition (installment and bullet accounts, FLAT and DECLINING_BALANCE)
+
+Each installment's scheduled interest is earned evenly per day over its period, from the schedule's `start_date` to its `due_date`:
 
 ```
-Daily Interest = EodBalancePrincipal × (annual_rate / days_in_year)
+earned(installment, today) = expected_interest × days_elapsed / days_in_period   (0 before the period, all of it from the due day)
 ```
 
-**`days_in_year` options:**
+Each EOD run books the increase in earned interest since the previous runs as one `INTEREST_ACCRUAL` transaction (`Dr: INTEREST_RECEIVABLE` / `Cr: INTEREST_INCOME`). The amount owed on the schedule does not change. Recognition stops while the account is `DEFAULT` or `FROZEN` (non-accrual).
+
+Example: an installment with 300 interest over 30 days. After 15 days 150 is earned; if 100 was booked before, the run books 50.
+
+Revolving (`STATEMENT_BASED`) accounts have no schedule interest. Their interest still accrues daily on the statement balance (`principal × annual_rate / days_in_year`) and is added to the statement; that accrual is both what the borrower owes and what the ledger books.
+
+**`days_in_year` options** (statement accrual and FLAT schedule projection):
 
 | Value | Convention | Description |
 | :--- | :--- | :--- |
@@ -86,15 +98,9 @@ Daily Interest = EodBalancePrincipal × (annual_rate / days_in_year)
 | `365` | Exact Interest | Fixed 365 days |
 | `ACTUAL` | Actual/Actual | 365 or 366 depending on whether the current year is a leap year |
 
-**Numerical example** — `Principal = Rp 10.000.000`, `annual_rate = 12%`, Day 1 post-disbursement:
+### Early settlement (F-16)
 
-| `days_in_year` | Formula | Daily Interest |
-| :--- | :--- | :--- |
-| `360` | 10.000.000 × (0.12 / 360) | **Rp 3.333,33** |
-| `365` | 10.000.000 × (0.12 / 365) | **Rp 3.287,67** |
-| `ACTUAL` (2024, leap year) | 10.000.000 × (0.12 / 366) | **Rp 3.278,69** |
-
-**Accrual Timing:** Runs **daily at End-of-Day (EOD)**. The amount is added to `DueInterestAmt` on the current active schedule/statement, and creates an `INTEREST_ACCRUAL` ledger transaction (`Dr: INTEREST_RECEIVABLE` / `Cr: INTEREST_INCOME`).
+The quote charges the outstanding principal, unpaid fees and penalties, and per installment the interest earned up to today minus the interest already paid on it (never more than its unpaid interest). Interest for days that have not passed is waived and shown as `interest_waiver`. Executing the settlement books any earned interest not yet recognised, then repays each component; the schedules keep their projected interest in `expected_interest_amount` as a record.
 
 ---
 
@@ -339,7 +345,7 @@ Both conditions must be true simultaneously.
 > The business rules do not define whether a `FROZEN` account is eligible for automatic or manual write-off without first being unfrozen.
 >
 > **Implementation Note (Current Behavior):**
-> The current implementation requires the account state to be `DEFAULT` for automatic write-off (`CheckForWriteOff`) and `DEFAULT` or `IN_ARREARS` for manual write-off (`WriteOff`). Therefore, `FROZEN` accounts are currently ineligible for both automatic and manual write-offs. This reflects the current implementation and not necessarily the intended business specification.
+> The current implementation requires the account state to be `DEFAULT` for both automatic write-off (`CheckForWriteOff`) and manual write-off (`WriteOff`). Therefore, `FROZEN` accounts are currently ineligible for both automatic and manual write-offs. This reflects the current implementation and not necessarily the intended business specification.
 
 **Semantics of each component:**
 
@@ -366,7 +372,16 @@ Steps 4 and 5 run in sequence: an account can transition from `IN_ARREARS` → `
 > **Implementation Note (Current Behavior - EOD Batch Scope):**
 > The standard daily EOD batch execution scope (controlled by `ListActiveAccounts`) only queries accounts in `ACTIVE`, `IN_ARREARS`, or `DEFAULT` states. Accounts in the `FROZEN` state are excluded from the standard daily batch processing.
 
-When write-off triggers: creates a bad debt write-off transaction (`Dr: BAD_DEBT_EXPENSE / Cr: PRINCIPAL_PORTFOLIO`), posts double-entry records, and fires an `ACCOUNT_WRITTEN_OFF` event.
+When write-off triggers (automatically or through `POST /credit-accounts/{id}/write-off`), everything outstanding is written off (owner decision F-22, 2026-12-04):
+
+| Component | Amount | Transaction | Journal |
+| :--- | :--- | :--- | :--- |
+| Principal | outstanding balance (`eod_balance_principal`) | `WRITE_OFF` | `Dr: BAD_DEBT_EXPENSE / Cr: PRINCIPAL_PORTFOLIO` |
+| Interest | interest recognised in the ledger and not paid | `WRITE_OFF_INTEREST` | `Dr: BAD_DEBT_EXPENSE / Cr: INTEREST_RECEIVABLE` |
+| Penalty | unpaid penalty | `WRITE_OFF_PENALTY` | none (penalty income is cash basis) |
+| Fee | unpaid fee | `WRITE_OFF_FEE` | none (fee income is cash basis) |
+
+Scheduled interest that was never earned was never booked, so it is cleared without a journal. Unpaid schedules and statements are zeroed and marked `WRITTEN_OFF`; the account's due amounts and principal balance become 0. The `ACCOUNT_WRITTEN_OFF` event carries the four amounts (`fee_written_off` was added) and `ACCOUNT_CLOSED` follows.
 
 
 ---
@@ -551,6 +566,7 @@ Every financial event creates balanced double-entry accounting lines in the ledg
 | **Payment Fee** | `CASH_ACCOUNT` (Asset) | `FEE_INCOME` (Revenue) |
 | **Capitalized Restructure Fee** | `PRINCIPAL_PORTFOLIO` (Asset) | `FEE_INCOME` (Revenue) |
 | **Write-Off (Bad Debt)** | `BAD_DEBT_EXPENSE` (Expense) | `PRINCIPAL_PORTFOLIO` (Asset) |
+| **Write-Off of recognised interest** | `BAD_DEBT_EXPENSE` (Expense) | `INTEREST_RECEIVABLE` (Asset) |
 | **Payment Reversal** | `PRINCIPAL_PORTFOLIO` / `INTEREST_RECEIVABLE` | `CASH_ACCOUNT` (Asset) |
 
 ---

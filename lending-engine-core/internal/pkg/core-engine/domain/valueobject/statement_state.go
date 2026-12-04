@@ -8,6 +8,8 @@ const (
 	StatementStatePartiallyPaid StatementState = "PARTIALLY_PAID"
 	StatementStatePaid          StatementState = "PAID"
 	StatementStateOverdue       StatementState = "OVERDUE"
+	// StatementStateWrittenOff marks a statement whose unpaid amounts were written off.
+	StatementStateWrittenOff StatementState = "WRITTEN_OFF"
 )
 
 var StatementStates = []StatementState{
@@ -16,6 +18,7 @@ var StatementStates = []StatementState{
 	StatementStatePartiallyPaid,
 	StatementStatePaid,
 	StatementStateOverdue,
+	StatementStateWrittenOff,
 }
 
 func (s StatementState) Valid() bool {

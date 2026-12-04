@@ -43,6 +43,13 @@ func journalAccountsFor(account *CreditAccount, txn *entity.CreditTransaction) (
 		debitAccountCode = account.GLBadDebtExpenseCode
 		creditAccountCode = account.GLPrincipalPortfolioCode
 
+	case valueobject.TransactionTypeWriteOffInterest:
+		debitAccountCode = account.GLBadDebtExpenseCode
+		creditAccountCode = account.GLInterestReceivableCode
+
+	// WRITE_OFF_PENALTY and WRITE_OFF_FEE are not posted: penalty and fee income is recognised
+	// only when paid (cash basis), so there is no receivable to reverse.
+
 	case valueobject.TransactionTypeFeeCharge:
 		if account.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingCapitalize) {
 			debitAccountCode = account.GLPrincipalPortfolioCode

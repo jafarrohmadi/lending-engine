@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
+	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/delivery/rest/response"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
@@ -28,8 +29,6 @@ func NewWriteOffAccountUsecase(txManager repository.TransactionManager, mapper *
 	}
 }
 
-const txnDescManualWriteOff = "Manual account write-off"
-
 func (u *writeOffAccountUsecaseImpl) Execute(ctx context.Context, accountID string) (*response.AccountResponse, error) {
 	var finalAccount *response.AccountResponse
 	err := u.txManager.ExecuteInTx(ctx, func(uow repository.UnitOfWork) error {
@@ -38,28 +37,32 @@ func (u *writeOffAccountUsecaseImpl) Execute(ctx context.Context, accountID stri
 			return fmt.Errorf("failed to get account: %w", err)
 		}
 
-		now := time.Now()
-		duePrincipal := account.DuePrincipal
-
-		if err := account.WriteOff(now); err != nil {
+		if err := aggregate.CanWriteOffManual(account.State); err != nil {
 			return fmt.Errorf("failed to write off account: %w", err)
 		}
 
-		// Create write-off transaction
-		writeOffTxn := entity.BuildCreditTransaction(
-			account.CompanyID,
-			account.ID,
-			valueobject.EntryTypeDebit,
-			valueobject.TransactionTypeWriteOff,
-			duePrincipal,
-			account.CurrencyCode,
-			txnDescManualWriteOff,
-		)
-		if err := uow.TransactionRepo().Create(ctx, writeOffTxn); err != nil {
-			return fmt.Errorf("failed to save write off transaction: %w", err)
+		// Everything outstanding is written off (F-22): the schedules or statements are cleared,
+		// and the interest the ledger recognised and was not paid is taken out of receivables.
+		var schedules []entity.InstallmentSchedule
+		var statements []entity.BillingStatement
+		if account.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
+			if statements, err = uow.StatementRepo().ListByAccountID(ctx, account.ID); err != nil {
+				return fmt.Errorf("failed to get statements: %w", err)
+			}
+		} else if schedules, err = uow.ScheduleRepo().ListByAccountID(ctx, account.ID); err != nil {
+			return fmt.Errorf("failed to get schedules: %w", err)
 		}
-		if err := PostJournalEntryIfNeeded(ctx, uow, account, writeOffTxn); err != nil {
-			return fmt.Errorf("failed to post journal entry: %w", err)
+		txns, err := uow.TransactionRepo().ListByAccountID(ctx, account.ID)
+		if err != nil {
+			return fmt.Errorf("failed to list transactions: %w", err)
+		}
+
+		writeOffTxns, err := account.WriteOff(schedules, statements, RecognizedInterest(txns), time.Now())
+		if err != nil {
+			return fmt.Errorf("failed to write off account: %w", err)
+		}
+		if err := saveWriteOff(ctx, uow, account, writeOffTxns, schedules, statements); err != nil {
+			return err
 		}
 
 		if err := uow.AccountRepo().Update(ctx, account); err != nil {

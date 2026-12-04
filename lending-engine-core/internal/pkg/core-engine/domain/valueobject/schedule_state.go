@@ -7,6 +7,8 @@ const (
 	ScheduleStateLate         ScheduleState = "LATE"
 	ScheduleStatePaid         ScheduleState = "PAID"
 	ScheduleStateRestructured ScheduleState = "RESTRUCTURED"
+	// ScheduleStateWrittenOff marks an installment whose unpaid amounts were written off.
+	ScheduleStateWrittenOff ScheduleState = "WRITTEN_OFF"
 )
 
 var ScheduleStates = []ScheduleState{
@@ -14,6 +16,7 @@ var ScheduleStates = []ScheduleState{
 	ScheduleStateLate,
 	ScheduleStatePaid,
 	ScheduleStateRestructured,
+	ScheduleStateWrittenOff,
 }
 
 func (v ScheduleState) Valid() bool {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -35,6 +36,9 @@ const (
 	txnDescDisbursement     = "Loan Disbursement"
 	txnDescDrawdown         = "VCC Drawdown Settlement"
 	txnDescEarlySettlement  = "Early Settlement payoff"
+	txnDescEarlyInterest    = "Interest earned up to early settlement"
+	txnDescManualWriteOff   = "Manual account write-off"
+	txnDescAutoWriteOff     = "Delinquent account write-off"
 )
 
 type CreditAccount struct {
@@ -590,80 +594,49 @@ func (c *CreditAccount) LateDetection(schedules []entity.InstallmentSchedule, no
 	c.recalculateAccountState(now)
 }
 
-// AccrueInterest calculates daily interest for DECLINING_BALANCE accounts.
-// No interest is accrued when the account is FROZEN or DEFAULT.
-func (c *CreditAccount) AccrueInterest(schedules []entity.InstallmentSchedule, now time.Time, author string, description string) []entity.CreditTransaction {
-	var transactions []entity.CreditTransaction
-	// Accruals are frozen in DEFAULT and FROZEN states.
-	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
-		return transactions
-	}
-	if c.InterestType != string(valueobject.InterestTypeDecliningBalance) {
-		return transactions // FLAT interest is fully accrued upfront
-	}
-
-	rate, _ := strconv.ParseFloat(c.InterestRate, 64)
-	if rate <= 0 {
-		return transactions
-	}
-
-	daysInYear := service.ResolveDaysInYear(c.DaysInYear, now)
-
-	// Only accrue if a day has passed since last accrual (or disbursement)
-	lastDate := c.CreatedAt
-	if c.LastInterestAppliedDate != nil {
-		lastDate = *c.LastInterestAppliedDate
-	}
-
-	principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	calc := service.ComputeDailyInterest(
-		principal,
-		rate,
-		daysInYear,
-		lastDate,
-		now,
-	)
-	interestAccrued := calc.Amount
-	if interestAccrued <= 0 {
-		return transactions
-	}
-
-	cap := service.NewCapPolicyConfig(
-		c.EnableInterestPenaltyCap,
-		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
-		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
-	)
-	if cap.IsCapped() {
-		return transactions // Already capped
-	}
-	interestAccrued = cap.ApplyCap(interestAccrued)
-
-	if interestAccrued > 0 {
-		// Find the current active schedule to attach the interest to
-		for i := range schedules {
-			sched := &schedules[i]
-			if sched.State == valueobject.ScheduleStatePending || sched.State == valueobject.ScheduleStateLate {
-				dueInt, _ := strconv.ParseFloat(sched.DueInterestAmt, 64)
-				expInt, _ := strconv.ParseFloat(sched.ExpectedInterestAmt, 64)
-
-				// Add to both due and expected so we have a target
-				sched.DueInterestAmt = strconv.FormatFloat(dueInt+interestAccrued, 'f', 4, 64)
-				sched.ExpectedInterestAmt = strconv.FormatFloat(expInt+interestAccrued, 'f', 4, 64)
-				sched.UpdatedAt = now
-				break
-			}
+// earnedInterest is the interest of the installment schedules earned by now. Restructured
+// installments are closed; only the interest that was paid on them counts.
+func earnedInterest(schedules []entity.InstallmentSchedule, now time.Time) float64 {
+	total := 0.0
+	for _, s := range schedules {
+		if s.State == valueobject.ScheduleStateRestructured {
+			paid, _ := strconv.ParseFloat(s.PaidInterestAmt, 64)
+			total += paid
+			continue
 		}
-
-		currentDueInterest, _ := strconv.ParseFloat(c.DueInterest, 64)
-		c.DueInterest = strconv.FormatFloat(currentDueInterest+interestAccrued, 'f', 4, 64)
-		c.LastInterestAppliedDate = &now
-		c.UpdatedAt = now
-
-		// Ledger entry for interest accrual
-		txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(interestAccrued, 'f', 4, 64), c.CurrencyCode, description)
-		transactions = append(transactions, *txn)
+		total += service.EarnedScheduleInterest(s, now)
 	}
-	return transactions
+	return total
+}
+
+// RecognizeEarnedInterest records in the ledger the schedule interest earned since the last run
+// (INTEREST_ACCRUAL: DR interest receivable, CR interest income) for installment and bullet
+// accounts. recognizedSoFar is the sum of the account's earlier INTEREST_ACCRUAL transactions.
+//
+// It does not change what the borrower owes: that is the interest on the schedule, fixed when the
+// schedule is made (F-17). It used to add daily interest on the balance on top of the scheduled
+// interest for DECLINING_BALANCE, charging interest twice, and FLAT interest was never recognised
+// as income at all. Nothing is recognised in DEFAULT or FROZEN (non-accrual).
+func (c *CreditAccount) RecognizeEarnedInterest(schedules []entity.InstallmentSchedule, recognizedSoFar float64, now time.Time, description string) []entity.CreditTransaction {
+	if c.State == valueobject.AccountStateDefault || c.State == valueobject.AccountStateFrozen {
+		return nil
+	}
+	if c.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
+		return nil // revolving interest accrues on statements, see AccrueInterestStatement
+	}
+	delta := roundMoney(earnedInterest(schedules, now) - recognizedSoFar)
+	if delta <= 0 {
+		return nil
+	}
+	c.LastInterestAppliedDate = &now
+	c.UpdatedAt = now
+	txn := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(delta, 'f', 4, 64), c.CurrencyCode, description)
+	return []entity.CreditTransaction{*txn}
+}
+
+// roundMoney rounds to the 4 decimals money is stored with.
+func roundMoney(v float64) float64 {
+	return math.Round(v*10000) / 10000
 }
 
 // AccruePenalty accrues penalties across all schedules.
@@ -1315,32 +1288,83 @@ func (c *CreditAccount) CheckForDefault(now time.Time) bool {
 // obligations). It is NOT a separate counter of how many days the account has spent
 // in the DEFAULT state. The 180-day extension is measured from the first overdue day,
 // not from when the account entered DEFAULT.
-func (c *CreditAccount) CheckForWriteOff(now time.Time) bool {
-	if CanWriteOffAutomatic(c.State, c.DaysInArrears, c.DefaultDPDThreshold) {
-		c.State = valueobject.AccountStateWriteOff
-		c.UpdatedAt = now
-		c.RaiseEvent(event.NewAccountWrittenOff(
-			c.ID,
-			c.CompanyID,
-			c.DaysPastDue,
-			c.DuePrincipal,
-			c.DueInterest,
-			c.DuePenalty,
-			now,
-		))
-		c.RaiseEvent(event.NewAccountClosed(
-			c.ID,
-			c.CompanyID,
-			now,
-			closureReasonWrittenOff,
-			c.PaidPrincipal,
-			c.PaidInterest,
-			c.PaidPenalty,
-			c.PaidFee,
-		))
-		return true
+//
+// When it applies, everything outstanding is written off as in WriteOff, and the returned
+// transactions must be saved and journaled.
+func (c *CreditAccount) CheckForWriteOff(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest float64, now time.Time) ([]entity.CreditTransaction, bool) {
+	if !CanWriteOffAutomatic(c.State, c.DaysInArrears, c.DefaultDPDThreshold) {
+		return nil, false
 	}
-	return false
+	return c.writeOffOutstanding(schedules, statements, recognizedInterest, now, txnDescAutoWriteOff), true
+}
+
+// writeOffOutstanding clears everything the borrower still owes and closes the account (F-22).
+//   - Principal: the outstanding balance (EodBalancePrincipal). WRITE_OFF, DR bad debt / CR portfolio.
+//   - Interest: what the ledger recognised and was not paid (recognizedInterest - paid interest).
+//     WRITE_OFF_INTEREST, DR bad debt / CR interest receivable. Scheduled interest not yet earned
+//     was never booked and is simply cleared.
+//   - Penalty and fee: the unpaid amounts. WRITE_OFF_PENALTY and WRITE_OFF_FEE, not journaled,
+//     because penalty and fee income is only recognised when paid (cash basis).
+//
+// Unpaid schedules and statements are zeroed and marked WRITTEN_OFF; the account's due amounts
+// and principal balance become 0.
+func (c *CreditAccount) writeOffOutstanding(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest float64, now time.Time, description string) []entity.CreditTransaction {
+	if c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) && len(schedules) > 0 {
+		c.UpdateDueAmounts(schedules)
+	}
+
+	principal := roundMoney(parseMoney(c.EodBalancePrincipal))
+	interest := roundMoney(recognizedInterest - parseMoney(c.PaidInterest))
+	penalty := roundMoney(parseMoney(c.DuePenalty))
+	fee := roundMoney(parseMoney(c.DueFee))
+
+	var txns []entity.CreditTransaction
+	add := func(typ valueobject.TransactionType, amount float64) string {
+		if amount <= 0 {
+			return decimalZero
+		}
+		s := strconv.FormatFloat(amount, 'f', 4, 64)
+		txns = append(txns, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, typ, s, c.CurrencyCode, description))
+		return s
+	}
+	principalStr := add(valueobject.TransactionTypeWriteOff, principal)
+	interestStr := add(valueobject.TransactionTypeWriteOffInterest, interest)
+	penaltyStr := add(valueobject.TransactionTypeWriteOffPenalty, penalty)
+	feeStr := add(valueobject.TransactionTypeWriteOffFee, fee)
+
+	for i := range schedules {
+		s := &schedules[i]
+		if s.State == valueobject.ScheduleStatePaid || s.State == valueobject.ScheduleStateRestructured {
+			continue
+		}
+		s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt = decimalZero, decimalZero, decimalZero, decimalZero
+		s.State = valueobject.ScheduleStateWrittenOff
+		s.UpdatedAt = now
+	}
+	for i := range statements {
+		st := &statements[i]
+		if st.State == valueobject.StatementStatePaid {
+			continue
+		}
+		st.DuePrincipalAmt, st.DueInterestAmt, st.DueFeeAmt, st.DuePenaltyAmt = decimalZero, decimalZero, decimalZero, decimalZero
+		st.State = valueobject.StatementStateWrittenOff
+		st.UpdatedAt = now
+	}
+
+	c.EodBalancePrincipal = decimalZero
+	c.DuePrincipal, c.DueInterest, c.DueFee, c.DuePenalty = decimalZero, decimalZero, decimalZero, decimalZero
+	c.State = valueobject.AccountStateWriteOff
+	c.UpdatedAt = now
+
+	c.RaiseEvent(event.NewAccountWrittenOff(c.ID, c.CompanyID, c.DaysPastDue, principalStr, interestStr, penaltyStr, feeStr, now))
+	c.RaiseEvent(event.NewAccountClosed(c.ID, c.CompanyID, now, closureReasonWrittenOff, c.PaidPrincipal, c.PaidInterest, c.PaidPenalty, c.PaidFee))
+	return txns
+}
+
+// parseMoney reads a stored money string; empty or invalid reads as 0.
+func parseMoney(s string) float64 {
+	v, _ := strconv.ParseFloat(s, 64)
+	return v
 }
 
 // Freeze suspends account activities (no penalty accrual).
@@ -1376,34 +1400,14 @@ func (c *CreditAccount) Unfreeze(now time.Time) error {
 	return nil
 }
 
-// WriteOff manually marks the account as written off. Usually used for defaults.
-func (c *CreditAccount) WriteOff(now time.Time) error {
+// WriteOff writes off a defaulted account: every outstanding amount is cleared and the account is
+// closed (see writeOffOutstanding). recognizedInterest is the sum of the account's INTEREST_ACCRUAL
+// transactions. The returned transactions must be saved and journaled.
+func (c *CreditAccount) WriteOff(schedules []entity.InstallmentSchedule, statements []entity.BillingStatement, recognizedInterest float64, now time.Time) ([]entity.CreditTransaction, error) {
 	if err := CanWriteOffManual(c.State); err != nil {
-		return err
+		return nil, err
 	}
-
-	c.State = valueobject.AccountStateWriteOff
-	c.UpdatedAt = now
-	c.RaiseEvent(event.NewAccountWrittenOff(
-		c.ID,
-		c.CompanyID,
-		c.DaysPastDue,
-		c.DuePrincipal,
-		c.DueInterest,
-		c.DuePenalty,
-		now,
-	))
-	c.RaiseEvent(event.NewAccountClosed(
-		c.ID,
-		c.CompanyID,
-		now,
-		closureReasonWrittenOff,
-		c.PaidPrincipal,
-		c.PaidInterest,
-		c.PaidPenalty,
-		c.PaidFee,
-	))
-	return nil
+	return c.writeOffOutstanding(schedules, statements, recognizedInterest, now, txnDescManualWriteOff), nil
 }
 
 // AuthorizeDrawdown reserves part of the available limit and returns the authorization hold.
@@ -1498,39 +1502,74 @@ func (c *CreditAccount) SettleDrawdown(drawdown *entity.Drawdown, amount float64
 }
 
 // GenerateEarlySettlementQuote calculates outstanding amounts and waivers for early payoff
-func (c *CreditAccount) GenerateEarlySettlementQuote(schedules []entity.InstallmentSchedule) (principal, interest, fees, penalties, waiver, total float64) {
-	principal, _ = strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	interest, _ = strconv.ParseFloat(c.DueInterest, 64)
-	fees, _ = strconv.ParseFloat(c.DueFee, 64)
-	penalties, _ = strconv.ParseFloat(c.DuePenalty, 64)
-
-	for _, s := range schedules {
-		if s.State == valueobject.ScheduleStatePending {
-			expInt, _ := strconv.ParseFloat(s.ExpectedInterestAmt, 64)
-			dueInt, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
-			if expInt > dueInt {
-				waiver += (expInt - dueInt)
-			}
-		}
-	}
-
-	total = principal + interest + fees + penalties
-	return
+func (c *CreditAccount) GenerateEarlySettlementQuote(schedules []entity.InstallmentSchedule, now time.Time) (principal, interest, fees, penalties, waiver, total float64) {
+	q := c.earlySettlementTerms(schedules, now)
+	return q.principal, q.interest, q.fees, q.penalties, q.waiver, q.total()
 }
 
-// ExecuteEarlySettlement processes early payoff, updates schedules, and closes the account
-func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSchedule, author string) ([]entity.CreditTransaction, error) {
+// settlementTerms is what an early payoff costs today. owedInterest holds, per schedule index,
+// the interest charged for that installment.
+type settlementTerms struct {
+	principal, interest, fees, penalties, waiver float64
+	owedInterest                                 map[int]float64
+	paidInterest                                 float64
+}
+
+func (q settlementTerms) total() float64 {
+	return roundMoney(q.principal + q.interest + q.fees + q.penalties)
+}
+
+// earlySettlementTerms prices an early payoff (F-16): the outstanding principal, unpaid fees and
+// penalties, and only the interest earned up to today and not yet paid. Scheduled interest for
+// days that have not passed is waived. Revolving accounts accrue interest daily on their
+// statements, so what is due there is already earned.
+func (c *CreditAccount) earlySettlementTerms(schedules []entity.InstallmentSchedule, now time.Time) settlementTerms {
+	q := settlementTerms{
+		principal:    roundMoney(parseMoney(c.EodBalancePrincipal)),
+		owedInterest: map[int]float64{},
+	}
+	if c.RepaymentStructure == string(valueobject.RepaymentStructureStatement) || len(schedules) == 0 {
+		q.interest = roundMoney(parseMoney(c.DueInterest))
+		q.fees = roundMoney(parseMoney(c.DueFee))
+		q.penalties = roundMoney(parseMoney(c.DuePenalty))
+		q.paidInterest = parseMoney(c.PaidInterest)
+		return q
+	}
+	for i, s := range schedules {
+		q.paidInterest += parseMoney(s.PaidInterestAmt)
+		if s.State == valueobject.ScheduleStatePaid || s.State == valueobject.ScheduleStateRestructured || s.State == valueobject.ScheduleStateWrittenOff {
+			continue
+		}
+		due := parseMoney(s.DueInterestAmt)
+		owed := roundMoney(math.Min(due, math.Max(0, service.EarnedScheduleInterest(s, now)-parseMoney(s.PaidInterestAmt))))
+		q.owedInterest[i] = owed
+		q.interest += owed
+		q.waiver += due - owed
+		q.fees += parseMoney(s.DueFeeAmt)
+		q.penalties += parseMoney(s.DuePenaltyAmt)
+	}
+	q.interest, q.waiver = roundMoney(q.interest), roundMoney(q.waiver)
+	q.fees, q.penalties = roundMoney(q.fees), roundMoney(q.penalties)
+	return q
+}
+
+// ExecuteEarlySettlement settles the account for today's quote and closes it. recognizedInterest
+// is the sum of the account's INTEREST_ACCRUAL transactions: interest earned since the last EOD
+// run is recognised first, so the interest repaid is all booked as income.
+func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSchedule, now time.Time, recognizedInterest float64, author string) ([]entity.CreditTransaction, error) {
 	if c.State != valueobject.AccountStateActive && c.State != valueobject.AccountStateInArrears {
 		return nil, fmt.Errorf("cannot early settle account in state %s", c.State)
 	}
 
-	principalAmt, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-	interestAmt, _ := strconv.ParseFloat(c.DueInterest, 64)
-	feesAmt, _ := strconv.ParseFloat(c.DueFee, 64)
-	penaltiesAmt, _ := strconv.ParseFloat(c.DuePenalty, 64)
+	q := c.earlySettlementTerms(schedules, now)
+	principalAmt, interestAmt, feesAmt, penaltiesAmt := q.principal, q.interest, q.fees, q.penalties
 
 	var transactions []entity.CreditTransaction
 	description := txnDescEarlySettlement
+
+	if catchUp := roundMoney(q.paidInterest + interestAmt - recognizedInterest); catchUp > 0 {
+		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, strconv.FormatFloat(catchUp, 'f', 4, 64), c.CurrencyCode, txnDescEarlyInterest))
+	}
 
 	if principalAmt > 0 {
 		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, strconv.FormatFloat(principalAmt, 'f', 4, 64), c.CurrencyCode, description))
@@ -1545,27 +1584,24 @@ func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSch
 		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, strconv.FormatFloat(penaltiesAmt, 'f', 4, 64), c.CurrencyCode, description))
 	}
 
-	// Update schedules
+	// Settle each open installment: its principal, fees, penalties and the interest charged for it
+	// are paid; the rest of its scheduled interest is waived. The projected interest
+	// (ExpectedInterestAmt) is kept as the record of what was scheduled.
 	for i := range schedules {
 		s := &schedules[i]
-		if s.State != valueobject.ScheduleStatePaid && s.State != valueobject.ScheduleStateRestructured {
-			// Mark remaining due amounts as paid
-			duePrin, _ := strconv.ParseFloat(s.DuePrincipalAmt, 64)
-			dueInt, _ := strconv.ParseFloat(s.DueInterestAmt, 64)
-			dueFee, _ := strconv.ParseFloat(s.DueFeeAmt, 64)
-			duePen, _ := strconv.ParseFloat(s.DuePenaltyAmt, 64)
-
-			// Record allocation
-			s.RecordAllocation(duePrin, dueInt, dueFee, duePen)
-			// Waive future expected interest that was not yet due
-			expInt, _ := strconv.ParseFloat(s.ExpectedInterestAmt, 64)
-			if expInt > dueInt {
-				s.ExpectedInterestAmt = s.DueInterestAmt // Reduce expected to match paid
-			}
-			s.State = valueobject.ScheduleStatePaid
-			now := time.Now()
-			s.RepaidDate = &now
+		owed, open := q.owedInterest[i]
+		if !open {
+			continue
 		}
+		s.RecordAllocation(parseMoney(s.DuePrincipalAmt), owed, parseMoney(s.DueFeeAmt), parseMoney(s.DuePenaltyAmt))
+		s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt = decimalZero, decimalZero, decimalZero, decimalZero
+		s.State = valueobject.ScheduleStatePaid
+		repaid := now
+		s.RepaidDate = &repaid
+		s.UpdatedAt = now
+	}
+	if len(schedules) > 0 && c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
+		c.UpdateDueAmounts(schedules) // refreshes the paid totals
 	}
 
 	// Zero out account balances
@@ -1575,7 +1611,7 @@ func (c *CreditAccount) ExecuteEarlySettlement(schedules []entity.InstallmentSch
 	c.DuePenalty = decimalZero
 	c.EodBalancePrincipal = decimalZero
 	c.State = valueobject.AccountStateClosed
-	c.UpdatedAt = time.Now()
+	c.UpdatedAt = now
 
 	return transactions, nil
 }

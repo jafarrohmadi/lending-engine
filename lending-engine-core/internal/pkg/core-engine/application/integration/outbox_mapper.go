@@ -337,6 +337,7 @@ func (m *AccountWrittenOffMapper) Map(de event.DomainEvent) (*repository.OutboxE
 		PrincipalWrittenOff string `json:"principal_written_off"`
 		InterestWrittenOff  string `json:"interest_written_off"`
 		PenaltyWrittenOff   string `json:"penalty_written_off"`
+		FeeWrittenOff       string `json:"fee_written_off"`
 		WrittenOffAt        string `json:"written_off_at"`
 	}{
 		AccountID:           e.AccountID,
@@ -346,6 +347,7 @@ func (m *AccountWrittenOffMapper) Map(de event.DomainEvent) (*repository.OutboxE
 		PrincipalWrittenOff: e.PrincipalWrittenOff,
 		InterestWrittenOff:  e.InterestWrittenOff,
 		PenaltyWrittenOff:   e.PenaltyWrittenOff,
+		FeeWrittenOff:       e.FeeWrittenOff,
 		WrittenOffAt:        e.WrittenOffAt.UTC().Format(time.RFC3339),
 	}
 

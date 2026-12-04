@@ -8,6 +8,7 @@ import (
 	"github.com/crediq/core/internal/delivery/rest/response"
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
+	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
 	"github.com/crediq/core/internal/pkg/core-engine/repository"
 	"github.com/crediq/core/internal/pkg/core-engine/repository/mocks"
@@ -33,12 +34,17 @@ func TestWriteOffAccountUsecase_Execute(t *testing.T) {
 					CompanyID:                "comp-456",
 					State:                    valueobject.AccountStateDefault,
 					DuePrincipal:             "1000.0000",
+					EodBalancePrincipal:      "1000.0000",
 					CurrencyCode:             "IDR",
 					EnableJournalEntries:     true,
 					GLBadDebtExpenseCode:     "5000",
 					GLPrincipalPortfolioCode: "1010",
 				}
 				accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-123").Return(account, nil).Once()
+				scheduleRepo := &mocks.ScheduleRepository{}
+				scheduleRepo.On("ListByAccountID", mock.Anything, "acc-123").Return([]entity.InstallmentSchedule(nil), nil).Once()
+				uow.On("ScheduleRepo").Return(scheduleRepo)
+				txnRepo.On("ListByAccountID", mock.Anything, "acc-123").Return([]entity.CreditTransaction(nil), nil).Once()
 				txnRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
 				journalRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
 				accountRepo.On("Update", mock.Anything, account).Return(nil).Once()

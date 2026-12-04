@@ -2,6 +2,9 @@ package event
 
 import "time"
 
+// AccountWrittenOff is raised when an account's outstanding amounts are written off. Principal,
+// penalty and fee are what the borrower owed. Interest is the interest the ledger had recognised
+// and was not paid; projected interest for periods not yet earned is cleared without a booking.
 type AccountWrittenOff struct {
 	AccountID           string
 	CompanyID           string
@@ -9,6 +12,7 @@ type AccountWrittenOff struct {
 	PrincipalWrittenOff string
 	InterestWrittenOff  string
 	PenaltyWrittenOff   string
+	FeeWrittenOff       string
 	WrittenOffAt        time.Time
 	occurredAt          time.Time
 }
@@ -16,7 +20,7 @@ type AccountWrittenOff struct {
 func NewAccountWrittenOff(
 	accountID, companyID string,
 	daysPastDue int,
-	principalWrittenOff, interestWrittenOff, penaltyWrittenOff string,
+	principalWrittenOff, interestWrittenOff, penaltyWrittenOff, feeWrittenOff string,
 	writtenOffAt time.Time,
 ) *AccountWrittenOff {
 	return &AccountWrittenOff{
@@ -26,6 +30,7 @@ func NewAccountWrittenOff(
 		PrincipalWrittenOff: principalWrittenOff,
 		InterestWrittenOff:  interestWrittenOff,
 		PenaltyWrittenOff:   penaltyWrittenOff,
+		FeeWrittenOff:       feeWrittenOff,
 		WrittenOffAt:        writtenOffAt,
 		occurredAt:          time.Now().UTC(),
 	}

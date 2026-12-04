@@ -36,8 +36,9 @@
         "state": { "type": "string", "enum": ["WRITE_OFF"], "description": "The current state of the account" },
         "days_past_due": { "type": "integer", "minimum": 0, "description": "Number of days the account was past due when written off" },
         "principal_written_off": { "type": "string", "description": "Principal amount written off" },
-        "interest_written_off": { "type": "string", "description": "Unpaid interest amount written off" },
+        "interest_written_off": { "type": "string", "description": "Interest recognised in the ledger and not paid, written off. Scheduled interest not yet earned is cleared without being counted here" },
         "penalty_written_off": { "type": "string", "description": "Unpaid penalty amount written off" },
+        "fee_written_off": { "type": "string", "description": "Unpaid fee amount written off (added 2026-12)" },
         "written_off_at": { "type": "string", "format": "date-time", "description": "Timestamp when the write-off occurred" }
       }
     }

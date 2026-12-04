@@ -1,6 +1,12 @@
 package service
 
-import "time"
+import (
+	"math"
+	"strconv"
+	"time"
+
+	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
+)
 
 // DailyInterestResult is the output of a daily interest accrual computation.
 type DailyInterestResult struct {
@@ -60,4 +66,40 @@ func ComputePenaltyForPrincipal(duePrincipal, penaltyRate, capHeadroom float64) 
 		return 0
 	}
 	return amt
+}
+
+// EarnedScheduleInterest is the part of an installment's projected interest that has been earned
+// by now. The interest of the period from StartDate to DueDate is earned evenly per day: nothing
+// before the period starts, all of it from the due day on. Without a StartDate the whole amount
+// is earned on the due day. Dates are compared as calendar days.
+//
+// The schedule's interest is what the borrower owes (F-17); this is only how much of it has been
+// earned, used to recognise income in the ledger and to price early settlement (F-16).
+func EarnedScheduleInterest(s entity.InstallmentSchedule, now time.Time) float64 {
+	interest, _ := strconv.ParseFloat(s.ExpectedInterestAmt, 64)
+	if interest <= 0 {
+		return 0
+	}
+	day := func(t time.Time) time.Time {
+		t = t.In(s.DueDate.Location())
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	}
+	today, end := day(now), day(s.DueDate)
+	if !today.Before(end) {
+		return interest
+	}
+	if s.StartDate == nil {
+		return 0
+	}
+	start := day(*s.StartDate)
+	if !today.After(start) {
+		return 0
+	}
+	// Rounded so a daylight-saving day of 23 or 25 hours still counts as one day.
+	periodDays := math.Round(end.Sub(start).Hours() / 24)
+	if periodDays <= 0 {
+		return interest
+	}
+	elapsed := math.Round(today.Sub(start).Hours() / 24)
+	return interest * elapsed / periodDays
 }

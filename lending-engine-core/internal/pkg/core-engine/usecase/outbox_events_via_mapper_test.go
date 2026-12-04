@@ -99,3 +99,51 @@ func TestCalculateEOD_StatementDay_WritesOneStatementIssuedEvent(t *testing.T) {
 		"due_date":       saved.DueDate.Format(time.RFC3339),
 	}, payload)
 }
+
+// F-17: EOD books the scheduled interest earned since the last run and leaves the bill alone.
+func TestCalculateEOD_RecognisesEarnedScheduleInterestOnly(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	due := time.Date(2026, 1, 31, 23, 59, 59, 0, time.UTC)
+	now := time.Date(2026, 1, 16, 1, 0, 0, 0, time.UTC) // 15 of 30 days
+	account := &aggregate.CreditAccount{
+		ID: "acc-9", CompanyID: "co-9", State: valueobject.AccountStateActive, CurrencyCode: "IDR",
+		RepaymentStructure: string(valueobject.RepaymentStructureInstallment), InterestType: "DECLINING_BALANCE",
+		InterestRate: "0.24", EodBalancePrincipal: "1000.0000", OriginalPrincipal: "1000.0000",
+	}
+	schedules := []entity.InstallmentSchedule{{
+		ID: "s1", StartDate: &start, DueDate: due, State: valueobject.ScheduleStatePending,
+		ExpectedPrincipalAmt: "1000.0000", ExpectedInterestAmt: "300.0000",
+		DuePrincipalAmt: "1000.0000", DueInterestAmt: "300.0000", DueFeeAmt: "0.0000", DuePenaltyAmt: "0.0000",
+		PaidPrincipalAmt: "0.0000", PaidInterestAmt: "0.0000", PaidFeeAmt: "0.0000", PaidPenaltyAmt: "0.0000",
+	}}
+	// 100 was recognised by earlier runs.
+	earlier := []entity.CreditTransaction{*entity.BuildCreditTransaction("co-9", "acc-9", valueobject.EntryTypeDebit, valueobject.TransactionTypeInterestAccrual, "100.0000", "IDR", "EOD")}
+
+	uow := &mocks.UnitOfWork{}
+	accountRepo, txnRepo, scheduleRepo := &mocks.AccountRepository{}, &mocks.TransactionRepository{}, &mocks.ScheduleRepository{}
+	var saved []entity.CreditTransaction
+	var savedSchedules []entity.InstallmentSchedule
+	accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-9").Return(account, nil)
+	accountRepo.On("Update", mock.Anything, account).Return(nil)
+	txnRepo.On("ListByAccountID", mock.Anything, "acc-9").Return(earlier, nil)
+	txnRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		saved = append(saved, *args.Get(1).(*entity.CreditTransaction))
+	}).Return(nil)
+	scheduleRepo.On("ListByAccountID", mock.Anything, "acc-9").Return(schedules, nil)
+	scheduleRepo.On("Update", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		savedSchedules = append(savedSchedules, *args.Get(1).(*entity.InstallmentSchedule))
+	}).Return(nil)
+	uow.On("AccountRepo").Return(accountRepo)
+	uow.On("TransactionRepo").Return(txnRepo)
+	uow.On("ScheduleRepo").Return(scheduleRepo)
+
+	uc := usecase.NewCalculateEODUsecase(fakeTxManager{uow}, integration.NewOutboxMapper(integration.DefaultMappers()...))
+	require.NoError(t, uc.ExecuteForAccount(context.Background(), "acc-9", now))
+
+	require.Len(t, saved, 1)
+	assert.Equal(t, valueobject.TransactionTypeInterestAccrual, saved[0].TransactionType)
+	assert.Equal(t, "50.0000", saved[0].Amount, "150 earned minus 100 already booked")
+	require.Len(t, savedSchedules, 1)
+	assert.Equal(t, "300.0000", savedSchedules[0].DueInterestAmt, "the bill is the schedule")
+	assert.Equal(t, "300.0000", account.DueInterest)
+}

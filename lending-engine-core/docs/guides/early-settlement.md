@@ -35,14 +35,12 @@ curl -X GET http://localhost:8080/api/v1/credit-accounts/account-uuid-333/early-
 
 ```json
 {
-  "account_id": "account-uuid-333",
-  "quote_date": "2025-01-15T10:30:00Z",
-  "outstanding_principal": "4500.00",
-  "accrued_interest": "250.00",
-  "accrued_penalty": "0.00",
-  "accrued_fee": "50.00",
-  "remaining_interest_waiver": "150.00",
-  "total_settlement_amount": "4800.00"
+  "principal_outstanding": "4500.0000",
+  "interest_outstanding": "250.0000",
+  "fees_outstanding": "50.0000",
+  "penalties_outstanding": "0.0000",
+  "interest_waiver": "150.0000",
+  "total_settlement_amount": "4800.0000"
 }
 ```
 
@@ -50,14 +48,14 @@ curl -X GET http://localhost:8080/api/v1/credit-accounts/account-uuid-333/early-
 
 | Field | Type | Description |
 |---|---|---|
-| `account_id` | UUID | The credit account ID |
-| `quote_date` | ISO 8601 timestamp | When the quote was generated |
-| `outstanding_principal` | Decimal | Total principal still owed |
-| `accrued_interest` | Decimal | Interest already accrued and due |
-| `accrued_penalty` | Decimal | Late payment penalties already assessed |
-| `accrued_fee` | Decimal | Fees already accrued and due |
-| `remaining_interest_waiver` | Decimal | Unaccrued interest that will be waived upon settlement |
-| `total_settlement_amount` | Decimal | Total amount to pay (Principal + Accrued Interest + Fees + Penalty) — does NOT include waived interest |
+| `principal_outstanding` | Decimal string | Outstanding principal balance |
+| `interest_outstanding` | Decimal string | Per installment: scheduled interest earned up to today (daily, over the installment's period) minus interest already paid on it |
+| `fees_outstanding` | Decimal string | Unpaid fees |
+| `penalties_outstanding` | Decimal string | Unpaid penalties |
+| `interest_waiver` | Decimal string | Scheduled interest for days not yet passed; waived on settlement |
+| `total_settlement_amount` | Decimal string | Principal + interest + fees + penalties. Does not include the waiver. `POST .../early-settle` must send exactly this amount (otherwise 422) |
+
+The quote is valid for the day it is made: interest earned grows each day, so a quote from yesterday no longer matches.
 
 ---
 

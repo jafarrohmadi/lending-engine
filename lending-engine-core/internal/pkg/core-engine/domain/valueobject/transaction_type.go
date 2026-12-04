@@ -14,6 +14,12 @@ const (
 	TransactionTypeOverpayment        TransactionType = "OVERPAYMENT"
 	TransactionTypeReversal           TransactionType = "REVERSAL"
 	TransactionTypeWriteOff           TransactionType = "WRITE_OFF"
+	// Write-off of interest that the ledger recognised and was not paid (DR bad debt, CR interest receivable).
+	TransactionTypeWriteOffInterest TransactionType = "WRITE_OFF_INTEREST"
+	// Write-offs of penalty and fee. They are recognised on payment (cash basis), so nothing was
+	// booked and these are not journaled; they record what the borrower no longer owes.
+	TransactionTypeWriteOffPenalty TransactionType = "WRITE_OFF_PENALTY"
+	TransactionTypeWriteOffFee     TransactionType = "WRITE_OFF_FEE"
 )
 
 var TransactionTypes = []TransactionType{
@@ -27,6 +33,9 @@ var TransactionTypes = []TransactionType{
 	TransactionTypeFeeCharge,
 	TransactionTypeReversal,
 	TransactionTypeWriteOff,
+	TransactionTypeWriteOffInterest,
+	TransactionTypeWriteOffPenalty,
+	TransactionTypeWriteOffFee,
 }
 
 func (v TransactionType) Valid() bool {

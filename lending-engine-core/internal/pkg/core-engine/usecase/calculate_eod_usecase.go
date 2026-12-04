@@ -110,8 +110,12 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 		// disbursement and statement repayment. It now only stamps the processing time.
 		account.UpdateEodBalance(0, now)
 
+		recognized := RecognizedInterest(txns)
+		var schedules []entity.InstallmentSchedule
+		var statements []entity.BillingStatement
+
 		if account.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
-			statements, err := uow.StatementRepo().ListByAccountID(ctx, account.ID)
+			statements, err = uow.StatementRepo().ListByAccountID(ctx, account.ID)
 			if err != nil {
 				return fmt.Errorf("failed to get statements for account %s: %w", account.ID, err)
 			}
@@ -163,15 +167,17 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 					return fmt.Errorf("failed to post journal entry: %w", err)
 				}
 			}
+			recognized += RecognizedInterest(allTxns)
 
 		} else {
-			schedules, err := uow.ScheduleRepo().ListByAccountID(ctx, account.ID)
+			schedules, err = uow.ScheduleRepo().ListByAccountID(ctx, account.ID)
 			if err != nil {
 				return fmt.Errorf("failed to get schedules for account %s: %w", account.ID, err)
 			}
 
 			account.LateDetection(schedules, now)
-			interestTxns := account.AccrueInterest(schedules, now, author, "EOD Interest Accrual")
+			// The borrower owes the scheduled interest; EOD only books the part earned so far.
+			interestTxns := account.RecognizeEarnedInterest(schedules, recognized, now, "EOD Interest Recognition")
 			penaltyTxns := account.AccruePenalty(schedules, now, author, "EOD Penalty Accrual")
 			account.UpdateDueAmounts(schedules)
 
@@ -192,25 +198,14 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 					return fmt.Errorf("failed to post journal entry: %w", err)
 				}
 			}
+			recognized += RecognizedInterest(allTxns)
 		}
 
 		account.CheckForDefault(now)
 
-		if account.CheckForWriteOff(now) {
-			writeOffTxn := entity.BuildCreditTransaction(
-				account.CompanyID,
-				account.ID,
-				valueobject.EntryTypeDebit,
-				valueobject.TransactionTypeWriteOff,
-				account.DuePrincipal,
-				account.CurrencyCode,
-				"Delinquent account write-off",
-			)
-			if err := uow.TransactionRepo().Create(ctx, writeOffTxn); err != nil {
-				return fmt.Errorf("failed to save write off transaction: %w", err)
-			}
-			if err := PostJournalEntryIfNeeded(ctx, uow, account, writeOffTxn); err != nil {
-				return fmt.Errorf("failed to post journal entry: %w", err)
+		if writeOffTxns, ok := account.CheckForWriteOff(schedules, statements, recognized, now); ok {
+			if err := saveWriteOff(ctx, uow, account, writeOffTxns, schedules, statements); err != nil {
+				return err
 			}
 		}
 
