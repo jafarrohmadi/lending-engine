@@ -37,4 +37,6 @@ Each item names the finding id used in `.kiro/specs/security-fixes/findings.md` 
 - **F-23** Migration 000011: `credit_transactions.created_by` holds the signed-in user (NULL for EOD).
 - Penalty and fee income stay cash basis (documented in `gl-mapping.md`). STATEMENT_ISSUED guides now show the 4 fields the engine sends.
 ## Not changed
-The float arithmetic (F-27, spec `decimal-migration`; rounding rule decided) and the licence text are open.
+The float arithmetic (F-27, spec `decimal-migration`; rounding rule decided) is open.
+## Licence
+The whole repository, including `lending-engine-core`, is MIT (owner decision 2026-12-04). The core README no longer mentions BUSL 1.1.

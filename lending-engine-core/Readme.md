@@ -282,19 +282,7 @@ GET    /api/v1/journal-entries                                   Double-entry le
 
 ## ⚖️ License
 
-`lending-engine-core` is licensed under the **Business Source License (BUSL) 1.1**.
-
-### What does this mean in practice?
-
-The source code and documentation are fully open and available for you to read, run, and test. However, there are restrictions on commercial use:
-
-*   ✅ **You CAN:** Read the code, learn from the architecture, run it locally for testing, and contribute to the project.
-*   ✅ **You CAN:** Use it internally for non-production environments, academic research, or building a Proof of Concept (PoC).
-*   ❌ **You CANNOT:** Use this software in a **production environment** to provide Lending-as-a-Service, BNPL, or consumer credit products without a Commercial License or using our Hosted Version.
-
-**Change Date:** On **January 1, 2030** (4 years from initial release), this license will automatically convert to the **Apache License 2.0**, becoming fully open-source with no commercial restrictions.
-
-For commercial licensing inquiries or self-hosted production deployments, please contact `licensing@crediq.dev`.
+`lending-engine-core` is released under the **MIT License**, like the rest of this repository. See [`LICENSE`](../LICENSE).
 
 ---
 
