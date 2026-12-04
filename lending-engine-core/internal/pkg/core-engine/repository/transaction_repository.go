@@ -1,8 +1,8 @@
 package repository
 
 import (
-	"github.com/crediq/core/pkg/tenant"
 	"context"
+	"github.com/crediq/core/pkg/tenant"
 
 	"github.com/jmoiron/sqlx"
 

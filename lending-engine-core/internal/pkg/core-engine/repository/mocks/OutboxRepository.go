@@ -34,29 +34,29 @@ func (_m *OutboxRepository) Create(ctx context.Context, event *repository.Outbox
 	return r0
 }
 
-// FetchPending provides a mock function with given fields: ctx, limit
-func (_m *OutboxRepository) FetchPending(ctx context.Context, limit int) ([]repository.OutboxEvent, error) {
-	ret := _m.Called(ctx, limit)
+// ClaimForBroker provides a mock function with given fields: ctx, limit, maxAttempts, staleAfter
+func (_m *OutboxRepository) ClaimForBroker(ctx context.Context, limit int, maxAttempts int, staleAfter time.Duration) ([]repository.OutboxEvent, error) {
+	ret := _m.Called(ctx, limit, maxAttempts, staleAfter)
 
 	if len(ret) == 0 {
-		panic("no return value specified for FetchPending")
+		panic("no return value specified for ClaimForBroker")
 	}
 
 	var r0 []repository.OutboxEvent
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, int) ([]repository.OutboxEvent, error)); ok {
-		return rf(ctx, limit)
+	if rf, ok := ret.Get(0).(func(context.Context, int, int, time.Duration) ([]repository.OutboxEvent, error)); ok {
+		return rf(ctx, limit, maxAttempts, staleAfter)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, int) []repository.OutboxEvent); ok {
-		r0 = rf(ctx, limit)
+	if rf, ok := ret.Get(0).(func(context.Context, int, int, time.Duration) []repository.OutboxEvent); ok {
+		r0 = rf(ctx, limit, maxAttempts, staleAfter)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]repository.OutboxEvent)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, int) error); ok {
-		r1 = rf(ctx, limit)
+	if rf, ok := ret.Get(1).(func(context.Context, int, int, time.Duration) error); ok {
+		r1 = rf(ctx, limit, maxAttempts, staleAfter)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -64,17 +64,17 @@ func (_m *OutboxRepository) FetchPending(ctx context.Context, limit int) ([]repo
 	return r0, r1
 }
 
-// MarkFailed provides a mock function with given fields: ctx, id, nextRetryAt
-func (_m *OutboxRepository) MarkFailed(ctx context.Context, id string, nextRetryAt time.Time) error {
-	ret := _m.Called(ctx, id, nextRetryAt)
+// MarkPublishFailed provides a mock function with given fields: ctx, id, nextRetryAt, errMsg
+func (_m *OutboxRepository) MarkPublishFailed(ctx context.Context, id string, nextRetryAt time.Time, errMsg string) error {
+	ret := _m.Called(ctx, id, nextRetryAt, errMsg)
 
 	if len(ret) == 0 {
-		panic("no return value specified for MarkFailed")
+		panic("no return value specified for MarkPublishFailed")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time) error); ok {
-		r0 = rf(ctx, id, nextRetryAt)
+	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time, string) error); ok {
+		r0 = rf(ctx, id, nextRetryAt, errMsg)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -82,12 +82,12 @@ func (_m *OutboxRepository) MarkFailed(ctx context.Context, id string, nextRetry
 	return r0
 }
 
-// MarkProcessed provides a mock function with given fields: ctx, id
-func (_m *OutboxRepository) MarkProcessed(ctx context.Context, id string) error {
+// MarkPublished provides a mock function with given fields: ctx, id
+func (_m *OutboxRepository) MarkPublished(ctx context.Context, id string) error {
 	ret := _m.Called(ctx, id)
 
 	if len(ret) == 0 {
-		panic("no return value specified for MarkProcessed")
+		panic("no return value specified for MarkPublished")
 	}
 
 	var r0 error

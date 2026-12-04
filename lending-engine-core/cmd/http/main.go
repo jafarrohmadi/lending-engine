@@ -11,8 +11,8 @@ import (
 	"github.com/crediq/core/pkg/logger"
 
 	"github.com/crediq/core/internal/pkg/auth"
-	"github.com/crediq/core/internal/pkg/idempotency"
 	core_engine "github.com/crediq/core/internal/pkg/core-engine"
+	"github.com/crediq/core/internal/pkg/idempotency"
 	"github.com/crediq/core/internal/pkg/module"
 )
 
@@ -29,6 +29,7 @@ func main() {
 		idempotency.Module,
 		core_engine.Module,
 		module.Module,
+		module.WebhookWorker,
 
 		// HTTP Router & Server Lifecycle
 		fx.Provide(

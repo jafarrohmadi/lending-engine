@@ -106,19 +106,44 @@ func (w *outboxRelayWorkerImpl) run(ctx context.Context) {
 	}
 }
 
+const (
+	brokerBatchSize   = 50
+	brokerMaxAttempts = 10
+	// A claim older than this belongs to a relay that died mid-batch and is taken over.
+	brokerClaimTimeout = 5 * time.Minute
+
+	brokerRetryBase = 30 * time.Second
+	brokerRetryCap  = time.Hour
+)
+
+// brokerRetryDelay is how long to wait before publishing an event again after its attempts-th
+// failure: 30s, 1m, 2m, 4m ... capped at one hour. A broker that is down for a while is not
+// hammered every minute, and events are not given up on quickly.
+func brokerRetryDelay(attempts int) time.Duration {
+	if attempts < 1 {
+		attempts = 1
+	}
+	delay := brokerRetryBase
+	for i := 1; i < attempts; i++ {
+		delay *= 2
+		if delay >= brokerRetryCap {
+			return brokerRetryCap
+		}
+	}
+	return delay
+}
+
 func (w *outboxRelayWorkerImpl) processBatch(ctx context.Context, ch *amqp.Channel) {
-	// Fetch up to 50 pending events using FOR UPDATE SKIP LOCKED
-	events, err := w.outboxRepo.FetchPending(ctx, 50)
+	events, err := w.outboxRepo.ClaimForBroker(ctx, brokerBatchSize, brokerMaxAttempts, brokerClaimTimeout)
 	if err != nil {
-		w.log.Error(ctx, fmt.Sprintf("Failed to fetch pending outbox events: %v", err))
+		w.log.Error(ctx, fmt.Sprintf("Failed to claim pending outbox events: %v", err))
 		return
 	}
-
 	if len(events) == 0 {
 		return
 	}
 
-	w.log.Info(ctx, fmt.Sprintf("Processing %d outbox events", len(events)))
+	w.log.Info(ctx, fmt.Sprintf("Publishing %d outbox events", len(events)))
 
 	for _, event := range events {
 		routingKey := fmt.Sprintf("%s.%s", event.AggregateType, event.EventType)
@@ -142,17 +167,25 @@ func (w *outboxRelayWorkerImpl) processBatch(ctx context.Context, ch *amqp.Chann
 				ContentType:  "application/json",
 				DeliveryMode: amqp.Persistent,
 				Body:         msgBody,
-				MessageId:    event.ID,
+				MessageId:    event.ID, // stable across retries, so consumers can de-duplicate
 			},
 		)
-
 		if err != nil {
-			w.log.Error(ctx, fmt.Sprintf("Failed to publish event %s: %v", event.ID, err))
-			// Mark failed and set next retry (e.g. exponential backoff, simplified to +1 minute here)
-			nextRetry := time.Now().Add(1 * time.Minute)
-			_ = w.outboxRepo.MarkFailed(ctx, event.ID, nextRetry)
-		} else {
-			_ = w.outboxRepo.MarkProcessed(ctx, event.ID)
+			attempts := event.BrokerAttempts + 1
+			if attempts >= brokerMaxAttempts {
+				w.log.Error(ctx, fmt.Sprintf("Giving up publishing event %s after %d attempts: %v", event.ID, attempts, err))
+			} else {
+				w.log.Error(ctx, fmt.Sprintf("Failed to publish event %s (attempt %d): %v", event.ID, attempts, err))
+			}
+			if markErr := w.outboxRepo.MarkPublishFailed(ctx, event.ID, time.Now().Add(brokerRetryDelay(attempts)), err.Error()); markErr != nil {
+				w.log.Error(ctx, fmt.Sprintf("Could not record the failed publish of event %s: %v", event.ID, markErr))
+			}
+			continue
+		}
+		if markErr := w.outboxRepo.MarkPublished(ctx, event.ID); markErr != nil {
+			// Published but not recorded: it will be published again after the claim times out.
+			// The message id is the same, so consumers can drop the duplicate.
+			w.log.Error(ctx, fmt.Sprintf("Published event %s but could not record it: %v", event.ID, markErr))
 		}
 	}
 }

@@ -18,6 +18,14 @@ type OutboxEvent struct {
 	NextRetryAt   time.Time           `db:"next_retry_at" json:"next_retry_at"`
 	CreatedAt     time.Time           `db:"created_at" json:"created_at"`
 	UpdatedAt     time.Time           `db:"updated_at" json:"updated_at"`
+
+	// State of delivery to the message broker, kept apart from Status (which the webhook sender
+	// owns) so the two consumers of this table never hide events from each other.
+	BrokerPublishedAt *time.Time `db:"broker_published_at" json:"broker_published_at,omitempty"`
+	BrokerClaimedAt   *time.Time `db:"broker_claimed_at" json:"broker_claimed_at,omitempty"`
+	BrokerAttempts    int        `db:"broker_attempts" json:"broker_attempts"`
+	BrokerNextRetryAt *time.Time `db:"broker_next_retry_at" json:"broker_next_retry_at,omitempty"`
+	BrokerLastError   *string    `db:"broker_last_error" json:"broker_last_error,omitempty"`
 }
 
 func (OutboxEvent) TableName() string {
