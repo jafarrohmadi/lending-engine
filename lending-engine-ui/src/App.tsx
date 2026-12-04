@@ -523,6 +523,14 @@ export default function App() {
       authToken: undefined,
       authUser: null,
     }));
+    setSelectedAccountId(null);
+    setAccounts(initialSeed.accounts);
+    setProducts(initialSeed.products);
+    setJournals(initialSeed.journals);
+    setCollectionCases([]);
+    setTransactions([]);
+    setApiLogs([]);
+    setActiveTab('dashboard');
     notify('Signed out — session cleared');
   };
 
@@ -883,7 +891,12 @@ export default function App() {
     logApiCall(
       'POST',
       `/api/v1/credit-accounts/${accountId}/early-settle`,
-      { settlement_amount: totals.totalOutstanding },
+      {
+        amount: String(totals.totalOutstanding),
+        payment_method: 'BANK_TRANSFER',
+        payment_channel: 'CONSOLE',
+        external_reference: `SETTLE-${Date.now()}`,
+      },
       { status: 'CLOSED', journal_id: journal.id }
     );
     notify(`${target.accountNumber} settled early & CLOSED`);
@@ -1091,7 +1104,7 @@ export default function App() {
     logApiCall(
       'POST',
       `/api/v1/credit-accounts/${accountId}/drawdowns/${drawdownId}/settle`,
-      {},
+      { amount: String(drw.amount) },
       { settled: true, amount: drw.amount, journal_id: journal.id }
     );
     notify(`Drawdown ${drawdownId} settled & added to billing schedule`);
@@ -1100,7 +1113,7 @@ export default function App() {
   const handleCreateAccount = (e: React.FormEvent) => {
     e.preventDefault();
     const product = products.find((p) => p.id === newAccProductId) || products[0];
-    const principal = Math.max(500_000, Number(newAccPrincipal) || 10_000_000);
+    const principal = Math.min(1_000_000_000_000, Math.max(500_000, Number(newAccPrincipal) || 10_000_000));
     const tenor = Math.max(1, Number(newAccTenor) || product.defaultTenorMonths);
 
     const acc: CreditAccount = {
@@ -1258,8 +1271,9 @@ export default function App() {
       'POST',
       '/api/v1/transactions',
       {
-        credit_account_id: acc.id,
-        type: tx.type,
+        account_id: acc.id,
+        entry_type: 'DEBIT',
+        transaction_type: tx.type,
         amount: String(tx.amount),
         currency_code: 'IDR',
         description: tx.description,
@@ -1288,7 +1302,12 @@ export default function App() {
     logApiCall(
       'POST',
       '/api/v1/collections',
-      { credit_account_id: acc.id, assigned_agent: assignedAgent },
+      {
+        account_id: acc.id,
+        dpd_bucket: Math.max(1, acc.daysPastDue || 1),
+        assigned_amount: String(c.totalDue),
+        assigned_agent_id: assignedAgent,
+      },
       { id: c.id, status: c.status }
     );
     notify(`Opened collection case ${c.id} for ${acc.borrowerName}`);
@@ -1411,7 +1430,14 @@ export default function App() {
               ['products', 'Products'],
               ['settings', 'Settings & API'],
             ] as Array<[ConsoleTab, string]>
-          ).map(([id, label]) => (
+          )
+            .filter(([id]) => {
+              const role = engineConfig.authUser?.role;
+              if (!role) return true;
+              const allowed = ROLE_ALLOWED_TABS[role];
+              return !allowed || allowed.includes(id);
+            })
+            .map(([id, label]) => (
             <button
               key={id}
               onClick={() => {

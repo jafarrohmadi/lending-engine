@@ -30,7 +30,11 @@ export function addDays(dateStr: string, days: number): string {
 
 export function addMonths(dateStr: string, months: number): string {
   const d = new Date(`${dateStr}T00:00:00Z`);
+  const origDay = d.getUTCDate();
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(origDay, lastDay));
   return d.toISOString().slice(0, 10);
 }
 

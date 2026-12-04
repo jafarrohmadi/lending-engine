@@ -9,8 +9,19 @@
 /** Splits a non-negative decimal number into an integer and a power-of-ten scale, exactly. */
 function toScaled(value: number): { units: bigint; scale: bigint } {
   if (!Number.isFinite(value)) throw new Error(`not a finite number: ${value}`);
-  let text = String(Math.abs(value));
-  if (text.includes('e')) text = Math.abs(value).toFixed(20).replace(/0+$/, '');
+  const abs = Math.abs(value);
+  let text = String(abs);
+  if (text.includes('e') || text.includes('E')) {
+    const [coeff, expStr] = text.toLowerCase().split('e');
+    const exp = parseInt(expStr, 10);
+    const [w, f = ''] = coeff.split('.');
+    const digits = (w + f).replace(/^0+/, '') || '0';
+    const shift = exp - f.length;
+    if (shift >= 0) {
+      return { units: BigInt(digits) * 10n ** BigInt(shift), scale: 1n };
+    }
+    return { units: BigInt(digits), scale: 10n ** BigInt(-shift) };
+  }
   const [whole, frac = ''] = text.split('.');
   return { units: BigInt(whole + frac), scale: 10n ** BigInt(frac.length) };
 }

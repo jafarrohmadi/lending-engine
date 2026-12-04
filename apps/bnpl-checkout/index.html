@@ -142,8 +142,8 @@
 
     const PLANS = [
       { id: 'bullet-30', label: 'Pay in 30 Days', sub: 'BULLET_REPAYMENT · 18% p.a.', structure: 'BULLET_REPAYMENT', tenor: 1, rate: '0.18', interestType: 'FLAT' },
-      { id: 'inst-3', label: '3x Monthly', sub: 'INSTALLMENT · 24% p.a.', structure: 'INSTALLMENT', tenor: 3, rate: '0.24', interestType: 'DECLINING' },
-      { id: 'inst-6', label: '6x Monthly', sub: 'INSTALLMENT · 24% p.a.', structure: 'INSTALLMENT', tenor: 6, rate: '0.24', interestType: 'DECLINING' },
+      { id: 'inst-3', label: '3x Monthly', sub: 'INSTALLMENT_BASED · 24% p.a.', structure: 'INSTALLMENT_BASED', tenor: 3, rate: '0.24', interestType: 'DECLINING_BALANCE' },
+      { id: 'inst-6', label: '6x Monthly', sub: 'INSTALLMENT_BASED · 24% p.a.', structure: 'INSTALLMENT_BASED', tenor: 6, rate: '0.24', interestType: 'DECLINING_BALANCE' },
     ];
 
     let selectedItem = ITEMS[0];
@@ -169,13 +169,15 @@
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'idem-' + Date.now() + '-' + Math.random().toString(16).slice(2));
     const base = () => document.getElementById('apiBase').value.trim().replace(/\/$/, '');
 
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
     function addTrace(method, path, status, detail) {
       const el = document.getElementById('traceLog');
       if (el.firstElementChild && el.firstElementChild.classList.contains('text-slate-500')) el.innerHTML = '';
       const ok = status >= 200 && status < 300;
       const row = document.createElement('div');
       row.className = 'p-2.5 rounded-lg bg-slate-900/90 border border-slate-800';
-      row.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="${ok ? 'text-emerald-400' : 'text-rose-400'} font-bold">${method} ${path}</span><span class="px-1.5 py-0.5 rounded ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${status}</span></div><div class="text-slate-400 mt-1 break-all">${detail}</div>`;
+      row.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="${ok ? 'text-emerald-400' : 'text-rose-400'} font-bold">${esc(method)} ${esc(path)}</span><span class="px-1.5 py-0.5 rounded ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${esc(status)}</span></div><div class="text-slate-400 mt-1 break-all">${esc(detail)}</div>`;
       el.prepend(row);
     }
 
@@ -282,11 +284,11 @@
             </thead>
             <tbody class="divide-y divide-slate-100">
               ${rows.map((r) => `<tr>
-                <td class="py-2 font-bold">${r.installment_number}</td>
-                <td>${String(r.due_date || '').slice(0, 10)}</td>
-                <td>${idr(r.expected_principal_amount)}</td>
-                <td>${idr(r.expected_interest_amount)}</td>
-                <td><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.state === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${r.state}</span></td>
+                <td class="py-2 font-bold">${esc(r.installment_number)}</td>
+                <td>${esc(String(r.due_date || '').slice(0, 10))}</td>
+                <td>${esc(idr(r.expected_principal_amount))}</td>
+                <td>${esc(idr(r.expected_interest_amount))}</td>
+                <td><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.state === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${esc(r.state)}</span></td>
               </tr>`).join('')}
             </tbody>
           </table>`
@@ -337,7 +339,8 @@
         if (!accId) return;
         currentAccountId = accId;
 
-        await api('POST', `/api/v1/credit-accounts/${accId}/disburse`, {});
+        const disb = await api('POST', `/api/v1/credit-accounts/${accId}/disburse`, {});
+        if (!disb.ok) return;
         document.getElementById('orderPanel').classList.remove('hidden');
         document.getElementById('accountTitle').textContent = `${accId} (${selectedItem.name})`;
         await renderSchedule(accId);

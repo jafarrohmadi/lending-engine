@@ -332,7 +332,7 @@ export function applyPaymentToAccount(
     allocation: alloc,
   };
 
-  const allPaid = schedules.every((s) => s.status === 'PAID');
+  const allPaid = schedules.length > 0 && schedules.every((s) => s.status === 'PAID');
   const hasOverdue = schedules.some((s) => s.status === 'OVERDUE');
 
   const updatedAccount: CreditAccount = {

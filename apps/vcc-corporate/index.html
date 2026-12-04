@@ -180,13 +180,15 @@
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'idem-' + Date.now() + '-' + Math.random().toString(16).slice(2));
     const base = () => document.getElementById('apiBase').value.trim().replace(/\/$/, '');
 
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
     function addTrace(method, path, status, detail) {
       const el = document.getElementById('traceLog');
       if (el.firstElementChild && el.firstElementChild.classList.contains('text-slate-500')) el.innerHTML = '';
       const ok = status >= 200 && status < 300;
       const row = document.createElement('div');
       row.className = 'p-2.5 rounded-lg bg-[#0B0F17] border border-white/10';
-      row.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="${ok ? 'text-emerald-400' : 'text-rose-400'} font-bold">${method} ${path}</span><span class="px-1.5 py-0.5 rounded ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${status}</span></div><div class="text-slate-400 mt-1 break-all">${detail}</div>`;
+      row.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="${ok ? 'text-emerald-400' : 'text-rose-400'} font-bold">${esc(method)} ${esc(path)}</span><span class="px-1.5 py-0.5 rounded ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${esc(status)}</span></div><div class="text-slate-400 mt-1 break-all">${esc(detail)}</div>`;
       el.prepend(row);
     }
 
@@ -251,7 +253,7 @@
         min_tenor: 1,
         max_tenor: 12,
         interest_rate: '0.21',
-        interest_type: 'DECLINING',
+        interest_type: 'DECLINING_BALANCE',
         repayment_number_of_installments: 12,
         repayment_period_unit: 'MONTHS',
         penalty_rate: '0.003',
@@ -294,7 +296,7 @@
     document.getElementById('connectBtn').onclick = () => ensureAuth();
     document.getElementById('glBtn').onclick = async () => {
       if (!(await ensureAuth())) return;
-      await api('GET', `/api/v1/journal-entries?company_id=${companyId}`);
+      await api('GET', '/api/v1/journal-entries');
     };
 
     document.getElementById('issueBtn').onclick = async () => {
@@ -322,7 +324,8 @@
         if (!accId) return;
         cardAccountId = accId;
 
-        await api('POST', `/api/v1/credit-accounts/${accId}/disburse`, {});
+        const disb = await api('POST', `/api/v1/credit-accounts/${accId}/disburse`, {});
+        if (!disb.ok) return;
         document.getElementById('cardHolderDisplay').textContent = holder;
         document.getElementById('cardAccountId').textContent = `Account ID: ${accId}`;
         document.getElementById('cardNumber').textContent = `4532 •••• •••• ${accId.replace(/[^0-9]/g, '').slice(-4).padStart(4, '8')}`;

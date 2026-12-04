@@ -81,13 +81,7 @@ export const LoanDetailPage: React.FC<LoanDetailPageProps> = ({
     account.principalAmount > 0
       ? Math.min(
           100,
-          Math.round(
-            ((totals.outstandingInterest +
-              totals.outstandingFee +
-              totals.outstandingPenalty) /
-              account.principalAmount) *
-              100
-          )
+          Math.round((totals.nonPrincipalCost / account.principalAmount) * 100)
         )
       : 0;
 

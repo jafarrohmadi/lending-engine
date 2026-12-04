@@ -129,10 +129,45 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
   }
 
   if (accRes.status === 'fulfilled' && accRes.value.ok && Array.isArray(accRes.value.data)) {
-    result.accounts = (accRes.value.data as Array<Record<string, unknown>>).map((a) => {
+    const rawAccounts = accRes.value.data as Array<Record<string, unknown>>;
+    const scheduleResults = await Promise.allSettled(
+      rawAccounts.map((a) =>
+        getJson(config, `/api/v1/credit-accounts/${String(a.id || '')}/schedule`)
+      )
+    );
+    result.accounts = rawAccounts.map((a, idx) => {
       const principal = Number(a.original_principal || a.credit_limit || 0);
       const rate = Number(a.interest_rate || 0);
       const displayRate = rate > 0 && rate <= 1 ? Number((rate * 100).toFixed(2)) : rate;
+      const schRes = scheduleResults[idx];
+      const rawSchedules =
+        schRes && schRes.status === 'fulfilled' && schRes.value.ok && Array.isArray(schRes.value.data)
+          ? (schRes.value.data as Array<Record<string, unknown>>)
+          : [];
+      const schedules: CreditAccount['schedules'] = rawSchedules.map((s) => {
+        const st = String(s.state || 'PENDING').toUpperCase();
+        const status: CreditAccount['schedules'][number]['status'] =
+          st === 'PAID'
+            ? 'PAID'
+            : st === 'LATE' || st === 'OVERDUE'
+            ? 'OVERDUE'
+            : st === 'PARTIAL'
+            ? 'PARTIAL'
+            : 'UPCOMING';
+        return {
+          installmentNumber: Number(s.installment_number || 1),
+          dueDate: String(s.due_date || '').slice(0, 10),
+          principalDue: Number(s.expected_principal_amount ?? s.due_principal_amount ?? 0),
+          interestDue: Number(s.expected_interest_amount ?? s.due_interest_amount ?? 0),
+          feeDue: Number(s.due_fee_amount ?? 0),
+          penaltyAccrued: Number(s.due_penalty_amount ?? 0),
+          principalPaid: Number(s.paid_principal_amount ?? 0),
+          interestPaid: Number(s.paid_interest_amount ?? 0),
+          feePaid: Number(s.paid_fee_amount ?? 0),
+          penaltyPaid: Number(s.paid_penalty_amount ?? 0),
+          status,
+        };
+      });
       return {
         id: String(a.id || ''),
         accountNumber: String(a.id || '').toUpperCase().slice(0, 14),
@@ -149,13 +184,13 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
         annualInterestRate: displayRate,
         adminFeeRate: 0,
         dailyPenaltyRate: 0,
-        tenorMonths: 6,
+        tenorMonths: schedules.length || 6,
         ojkCapEnabled: Boolean(a.enable_interest_penalty_cap),
         status: mapAccountStatus(String(a.state || '')),
         createdAt: String(a.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
         daysPastDue: Number(a.days_past_due || 0),
         ojkCapHit: false,
-        schedules: [],
+        schedules,
         payments: [],
         drawdowns: [],
       };
@@ -169,15 +204,21 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
       id: String(j.id || ''),
       timestamp: String(j.created_at || new Date().toISOString()),
       businessDate: String(j.entry_date || j.created_at || '').slice(0, 10),
-      accountId: String(j.credit_account_id || j.reference_id || ''),
+      accountId: String(j.account_id || j.credit_account_id || j.reference_id || ''),
       eventType: (String(j.event_type || 'REPAYMENT').toUpperCase() as JournalEntry['eventType']),
       description: String(j.description || 'Core GL Journal Entry'),
       lines: Array.isArray(j.lines)
-        ? (j.lines as Array<Record<string, unknown>>).map((l) => ({
-            glAccount: String(l.account_code || l.gl_account || 'GL'),
-            debit: Number(l.debit || 0),
-            credit: Number(l.credit || 0),
-          }))
+        ? (j.lines as Array<Record<string, unknown>>).map((l) => {
+            const entryType = String(l.entry_type || '').toUpperCase();
+            const amt = Number(l.amount ?? 0);
+            const debit = l.debit !== undefined ? Number(l.debit || 0) : entryType === 'DEBIT' ? amt : 0;
+            const credit = l.credit !== undefined ? Number(l.credit || 0) : entryType === 'CREDIT' ? amt : 0;
+            return {
+              glAccount: String(l.gl_account_code || l.account_code || l.gl_account || 'GL'),
+              debit,
+              credit,
+            };
+          })
         : [],
     }));
   } else if (journalRes.status === 'fulfilled' && !journalRes.value.ok) {
@@ -185,18 +226,21 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
   }
 
   if (colRes.status === 'fulfilled' && colRes.value.ok && Array.isArray(colRes.value.data)) {
-    result.collections = (colRes.value.data as Array<Record<string, unknown>>).map((c) => ({
-      id: String(c.id || ''),
-      accountId: String(c.credit_account_id || ''),
-      accountNumber: String(c.credit_account_id || '').slice(0, 14),
-      borrowerName: String(c.borrower_name || c.credit_account_id || 'Account'),
-      daysPastDue: Number(c.days_past_due || 0),
-      totalDue: Number(c.total_due || 0),
-      assignedAgent: String(c.assigned_agent_id || 'Unassigned'),
-      status: (String(c.status || 'OPEN').toUpperCase() as CollectionCase['status']),
-      createdAt: String(c.created_at || '').slice(0, 10),
-      actions: [],
-    }));
+    result.collections = (colRes.value.data as Array<Record<string, unknown>>).map((c) => {
+      const accId = String(c.account_id || c.credit_account_id || '');
+      return {
+        id: String(c.id || ''),
+        accountId: accId,
+        accountNumber: accId.slice(0, 14),
+        borrowerName: String(c.borrower_name || accId || 'Account'),
+        daysPastDue: Number(c.dpd_bucket ?? c.days_past_due ?? 0),
+        totalDue: Number(c.assigned_amount ?? c.total_due ?? 0),
+        assignedAgent: String(c.assigned_agent_id || 'Unassigned'),
+        status: (String(c.status || 'OPEN').toUpperCase() as CollectionCase['status']),
+        createdAt: String(c.created_at || '').slice(0, 10),
+        actions: [],
+      };
+    });
   } else if (colRes.status === 'fulfilled' && !colRes.value.ok) {
     result.errors.push(describeHttpError('collections', colRes.value.status));
   }
@@ -248,7 +292,7 @@ export function buildCreateProductPayload(p: Product) {
         ? 'INSTALLMENT_BASED'
         : p.structure === 'STATEMENT_BASED'
         ? 'STATEMENT_BASED'
-        : 'BULLET',
+        : 'BULLET_REPAYMENT',
     currency_code: 'IDR',
     min_loan_amount: '1000000',
     max_loan_amount: '500000000',

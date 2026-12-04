@@ -13,7 +13,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onOpenLanding,
 }) => {
   const [email, setEmail] = useState(DEFAULT_EMAIL);
-  const [password, setPassword] = useState('lending123');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

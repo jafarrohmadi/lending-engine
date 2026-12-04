@@ -56,21 +56,25 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
   // Extra payment simulation (declining monthly amortization with extra principal)
   const extraPaymentSim = useMemo(() => {
-    const basePayment = summary.firstInstallment;
+    const basePayment =
+      schedules.length > 0
+        ? schedules[0].principalDue + schedules[0].interestDue
+        : 0;
     let remaining = Math.round(principal);
     let months = 0;
     let totalInterestPaid = 0;
-    while (remaining > 1 && months < 120) {
+    while (remaining > 0 && months < 120) {
       months += 1;
       const interest = applyRate(remaining, annualRate, 12);
       totalInterestPaid += interest;
       const principalPay = Math.min(remaining, Math.max(0, basePayment - interest) + extraMonthly);
+      if (principalPay <= 0) break;
       remaining -= principalPay;
     }
     const interestSaved = Math.max(0, summary.totalInterest - totalInterestPaid);
     const monthsSaved = Math.max(0, tenorMonths - months);
     return { newTenor: months, totalInterestPaid, interestSaved, monthsSaved };
-  }, [principal, annualRate, summary.firstInstallment, summary.totalInterest, extraMonthly, tenorMonths]);
+  }, [principal, annualRate, schedules, summary.totalInterest, extraMonthly, tenorMonths]);
 
   // Compare Tenors (3, 6, 12, 24 months)
   const tenorComparison = useMemo(() => {
@@ -87,7 +91,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       const totalInterest = sc.reduce((s, r) => s + r.interestDue, 0);
       const totalFee = sc.reduce((s, r) => s + r.feeDue, 0);
       const monthly =
-        sc.length > 0 ? sc[0].principalDue + sc[0].interestDue + sc[0].feeDue : 0;
+        sc.length > 0 ? sc[0].principalDue + sc[0].interestDue : 0;
       return {
         tenor: t,
         monthly,
@@ -125,23 +129,30 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         }
       );
     } else if (mode === 'extra_payment') {
+      const apiInterestType = interestMethod === 'DECLINING' ? 'DECLINING_BALANCE' : 'FLAT';
+      const extraPayments = extraMonthly > 0
+        ? Array.from({ length: tenorMonths }, (_, i) => ({ at_month: i + 1, amount: String(extraMonthly) }))
+        : [];
       onSimulateLog(
         '/public/v1/simulate-extra-payment',
         {
-          principal,
-          annual_interest_rate: annualRate,
-          tenor_months: tenorMonths,
-          extra_monthly_payment: extraMonthly,
+          principal: String(principal),
+          tenor: tenorMonths,
+          annual_rate: String(annualRate / 100),
+          interest_type: apiInterestType,
+          extra_payments: extraPayments,
+          strategy: 'REDUCE_TENOR',
         },
         extraPaymentSim
       );
     } else {
+      const apiInterestType = interestMethod === 'DECLINING' ? 'DECLINING_BALANCE' : 'FLAT';
       onSimulateLog(
         '/public/v1/compare-tenors',
         {
-          principal,
-          annual_interest_rate: annualRate,
-          interest_method: interestMethod,
+          principal: String(principal),
+          annual_rate: String(annualRate / 100),
+          interest_type: apiInterestType,
           tenors: [3, 6, 12, 24],
         },
         { options: tenorComparison.length }

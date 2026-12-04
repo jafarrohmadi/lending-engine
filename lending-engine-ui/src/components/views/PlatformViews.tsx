@@ -155,8 +155,8 @@ export const WebhooksApiView: React.FC<WebhooksApiViewProps> = ({
   onClearApiLogs,
 }) => {
   const [url, setUrl] = useState('');
-  const [loginEmail, setLoginEmail] = useState('admin@' + 'lending.example.com');
-  const [loginPass, setLoginPass] = useState('lending123');
+  const [loginEmail, setLoginEmail] = useState('admin@' + 'crediq.id');
+  const [loginPass, setLoginPass] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
   const [opName, setOpName] = useState('');
   const [opEmail, setOpEmail] = useState('');
