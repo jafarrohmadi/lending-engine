@@ -199,21 +199,21 @@ func TestWireDisbursementFunding_Success(t *testing.T) {
 	}
 	for _, a := range createdAllocs {
 		if a.FundingSourceID == "fs-1" {
-			if decimal.ParseDecimal(a.AllocatedAmount) != 600 {
+			if !decimal.ParseOrZero(a.AllocatedAmount).Equal(decimal.MustParse("600")) {
 				t.Errorf("Expected 600 allocated for fs-1, got %s", a.AllocatedAmount)
 			}
 		} else if a.FundingSourceID == "fs-2" {
-			if decimal.ParseDecimal(a.AllocatedAmount) != 400 {
+			if !decimal.ParseOrZero(a.AllocatedAmount).Equal(decimal.MustParse("400")) {
 				t.Errorf("Expected 400 allocated for fs-2, got %s", a.AllocatedAmount)
 			}
 		}
 	}
 
 	// Verify utilized facility increments
-	if decimal.ParseDecimal(updatedSources["fs-1"].UtilizedFacility) != 1600 {
+	if !decimal.ParseOrZero(updatedSources["fs-1"].UtilizedFacility).Equal(decimal.MustParse("1600")) {
 		t.Errorf("Expected fs-1 utilized facility to be 1600, got %s", updatedSources["fs-1"].UtilizedFacility)
 	}
-	if decimal.ParseDecimal(updatedSources["fs-2"].UtilizedFacility) != 2400 {
+	if !decimal.ParseOrZero(updatedSources["fs-2"].UtilizedFacility).Equal(decimal.MustParse("2400")) {
 		t.Errorf("Expected fs-2 utilized facility to be 2400, got %s", updatedSources["fs-2"].UtilizedFacility)
 	}
 }
@@ -276,18 +276,18 @@ func TestWireRepaymentFunding(t *testing.T) {
 	}
 
 	// Verify repayment proportions (60/40 of 500 => 300 and 200)
-	if decimal.ParseDecimal(updatedAllocs["alloc-1"].AllocatedAmount) != 300 {
+	if !decimal.ParseOrZero(updatedAllocs["alloc-1"].AllocatedAmount).Equal(decimal.MustParse("300")) {
 		t.Errorf("Expected alloc-1 allocated amount to be 300, got %s", updatedAllocs["alloc-1"].AllocatedAmount)
 	}
-	if decimal.ParseDecimal(updatedAllocs["alloc-2"].AllocatedAmount) != 200 {
+	if !decimal.ParseOrZero(updatedAllocs["alloc-2"].AllocatedAmount).Equal(decimal.MustParse("200")) {
 		t.Errorf("Expected alloc-2 allocated amount to be 200, got %s", updatedAllocs["alloc-2"].AllocatedAmount)
 	}
 
 	// Verify utilized facility decrements
-	if decimal.ParseDecimal(updatedSources["fs-1"].UtilizedFacility) != 1300 {
+	if !decimal.ParseOrZero(updatedSources["fs-1"].UtilizedFacility).Equal(decimal.MustParse("1300")) {
 		t.Errorf("Expected fs-1 utilized facility to be 1300, got %s", updatedSources["fs-1"].UtilizedFacility)
 	}
-	if decimal.ParseDecimal(updatedSources["fs-2"].UtilizedFacility) != 2200 {
+	if !decimal.ParseOrZero(updatedSources["fs-2"].UtilizedFacility).Equal(decimal.MustParse("2200")) {
 		t.Errorf("Expected fs-2 utilized facility to be 2200, got %s", updatedSources["fs-2"].UtilizedFacility)
 	}
 }
@@ -350,18 +350,18 @@ func TestWireReversalFunding(t *testing.T) {
 	}
 
 	// Verify reversal splits (60/40 of 500 => 300 and 200)
-	if decimal.ParseDecimal(updatedAllocs["alloc-1"].AllocatedAmount) != 600 {
+	if !decimal.ParseOrZero(updatedAllocs["alloc-1"].AllocatedAmount).Equal(decimal.MustParse("600")) {
 		t.Errorf("Expected alloc-1 allocated amount to be 600, got %s", updatedAllocs["alloc-1"].AllocatedAmount)
 	}
-	if decimal.ParseDecimal(updatedAllocs["alloc-2"].AllocatedAmount) != 400 {
+	if !decimal.ParseOrZero(updatedAllocs["alloc-2"].AllocatedAmount).Equal(decimal.MustParse("400")) {
 		t.Errorf("Expected alloc-2 allocated amount to be 400, got %s", updatedAllocs["alloc-2"].AllocatedAmount)
 	}
 
 	// Verify utilized facility increments
-	if decimal.ParseDecimal(updatedSources["fs-1"].UtilizedFacility) != 1600 {
+	if !decimal.ParseOrZero(updatedSources["fs-1"].UtilizedFacility).Equal(decimal.MustParse("1600")) {
 		t.Errorf("Expected fs-1 utilized facility to be 1600, got %s", updatedSources["fs-1"].UtilizedFacility)
 	}
-	if decimal.ParseDecimal(updatedSources["fs-2"].UtilizedFacility) != 2400 {
+	if !decimal.ParseOrZero(updatedSources["fs-2"].UtilizedFacility).Equal(decimal.MustParse("2400")) {
 		t.Errorf("Expected fs-2 utilized facility to be 2400, got %s", updatedSources["fs-2"].UtilizedFacility)
 	}
 }
