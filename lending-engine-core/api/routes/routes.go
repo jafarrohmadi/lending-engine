@@ -19,6 +19,11 @@ const scalarHTML = `<!doctype html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LendingEngine — API Reference</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><rect width='36' height='36' rx='9' fill='%23111827'/><path d='M10.5 11V25H18.5' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/><path d='M19 11H25.5M19 18H24.25M19 25H25.5' stroke='%233B82F6' stroke-width='2.8' stroke-linecap='round'/></svg>"
+  />
   <style>body { margin: 0; }</style>
 </head>
 <body>
