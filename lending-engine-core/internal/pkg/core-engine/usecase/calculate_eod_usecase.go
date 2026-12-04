@@ -95,6 +95,11 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 			return fmt.Errorf("account %s not found", accountID)
 		}
 
+		switch account.State {
+		case valueobject.AccountStatePending, valueobject.AccountStateClosed, valueobject.AccountStateWriteOff:
+			return nil
+		}
+
 		if !account.BeginEOD(now) {
 			return nil // an earlier business day than one already processed: nothing to do
 		}

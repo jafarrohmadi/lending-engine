@@ -90,13 +90,17 @@ func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, acc
 				return fmt.Errorf("failed to update funding allocation: %w", err)
 			}
 		} else {
+			newAllocPct := allocPct
+			if totalAfter.IsPositive() {
+				newAllocPct = decimal.Div(allocAmt, totalAfter)
+			}
 			// Create FundingAllocation record
 			alloc := &entity.FundingAllocation{
 				ID:                   ulid.Make().String(),
 				CompanyID:            account.CompanyID,
 				AccountID:            account.ID,
 				FundingSourceID:      s.ID,
-				AllocationPercentage: decimal.Format(allocPct),
+				AllocationPercentage: decimal.Format(newAllocPct),
 				AllocatedAmount:      decimal.Format(allocAmt),
 				Status:               valueobject.AllocationStatusActive,
 				CreatedAt:            time.Now(),
@@ -106,6 +110,10 @@ func WireDisbursementFunding(ctx context.Context, uow repository.UnitOfWork, acc
 			if err := uow.FundingRepo().CreateAllocation(ctx, alloc); err != nil {
 				return fmt.Errorf("failed to create funding allocation: %w", err)
 			}
+		}
+
+		if !s.HasAvailableCapacity(allocAmt) {
+			return fmt.Errorf("funding source %s has insufficient available capacity for %s", s.ID, decimal.Format(allocAmt))
 		}
 
 		// Increment utilized_facility

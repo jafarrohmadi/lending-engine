@@ -11,6 +11,7 @@ import (
 type PaymentRepository interface {
 	Create(ctx context.Context, payment *aggregate.Payment) error
 	GetByID(ctx context.Context, id string) (*aggregate.Payment, error)
+	GetByIDForUpdate(ctx context.Context, id string) (*aggregate.Payment, error)
 	ListByAccountID(ctx context.Context, accountID string) ([]aggregate.Payment, error)
 	Update(ctx context.Context, payment *aggregate.Payment) error
 }
@@ -64,6 +65,19 @@ func (r *paymentRepositoryImpl) GetByID(ctx context.Context, id string) (*aggreg
 		return nil, err
 	}
 	query := `SELECT * FROM payments WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
+	var payment aggregate.Payment
+	if err := sqlx.GetContext(ctx, r.ext, &payment, query, id, scope); err != nil {
+		return nil, err
+	}
+	return &payment, nil
+}
+
+func (r *paymentRepositoryImpl) GetByIDForUpdate(ctx context.Context, id string) (*aggregate.Payment, error) {
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM payments WHERE id = $1 AND ($2::text = '' OR company_id = $2) FOR UPDATE`
 	var payment aggregate.Payment
 	if err := sqlx.GetContext(ctx, r.ext, &payment, query, id, scope); err != nil {
 		return nil, err

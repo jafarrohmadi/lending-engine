@@ -44,6 +44,11 @@ func runCron(
 	log.Info(ctx, fmt.Sprintf("Found %d active accounts for EOD processing", len(accounts)))
 
 	// 2. Open channel
+	if rabbitConn == nil {
+		log.Error(ctx, "RabbitMQ connection is unavailable; cannot publish EOD jobs")
+		shutdown.Shutdown()
+		return
+	}
 	ch, err := rabbitConn.Channel()
 	if err != nil {
 		log.Error(ctx, fmt.Sprintf("Failed to open channel: %v", err))
@@ -95,7 +100,7 @@ func main() {
 		logger.Module,
 		database.Module,
 		rabbitmq.Module,
-		core_engine.Module,
+		core_engine.CoreModule,
 		fx.Invoke(runCron),
 	)
 

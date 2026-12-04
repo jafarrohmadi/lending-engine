@@ -40,6 +40,11 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 			return fmt.Errorf("account not found: %w", err)
 		}
 
+		switch account.State {
+		case valueobject.AccountStatePending, valueobject.AccountStateClosed, valueobject.AccountStateWriteOff, valueobject.AccountStateFrozen:
+			return fmt.Errorf("%w: cannot record payment on account in state %s", aggregate.ErrInvalidAccountState, account.State)
+		}
+
 		paymentAmt, err := decimal.Parse(cmd.Amount)
 		if err != nil || !paymentAmt.IsPositive() {
 			return fmt.Errorf("invalid payment amount: %s", cmd.Amount)

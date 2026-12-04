@@ -52,6 +52,9 @@ func (u *earlySettlementUsecaseImpl) GetQuote(ctx context.Context, accountID str
 		if account == nil {
 			return fmt.Errorf("account not found")
 		}
+		if account.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
+			return fmt.Errorf("%w: early settlement is not supported for STATEMENT_BASED accounts", aggregate.ErrInvalidAccountState)
+		}
 
 		schedules, err := uow.ScheduleRepo().ListByAccountID(ctx, accountID)
 		if err != nil {
@@ -83,6 +86,9 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 		}
 		if account == nil {
 			return fmt.Errorf("account not found")
+		}
+		if account.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
+			return fmt.Errorf("%w: early settlement is not supported for STATEMENT_BASED accounts", aggregate.ErrInvalidAccountState)
 		}
 
 		schedules, err := uow.ScheduleRepo().ListByAccountID(ctx, accountID)

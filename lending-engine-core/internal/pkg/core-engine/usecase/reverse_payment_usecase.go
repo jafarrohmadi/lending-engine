@@ -31,7 +31,7 @@ func NewReversePaymentUsecase(txManager repository.TransactionManager, mapper *i
 
 func (u *reversePaymentUsecaseImpl) Execute(ctx context.Context, paymentID string) error {
 	return u.txManager.ExecuteInTx(ctx, func(uow repository.UnitOfWork) error {
-		payment, err := uow.PaymentRepo().GetByID(ctx, paymentID)
+		payment, err := uow.PaymentRepo().GetByIDForUpdate(ctx, paymentID)
 		if err != nil {
 			return fmt.Errorf("failed to get payment: %w", err)
 		}

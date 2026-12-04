@@ -27,6 +27,9 @@ var ErrSettlementAmountMismatch = errors.New("lending-engine-core:settlement amo
 var ErrInvalidRestructure = errors.New("lending-engine-core:invalid restructure terms")
 var ErrPaymentNotReversible = errors.New("lending-engine-core:payment cannot be reversed automatically")
 var ErrCurrencyMismatch = errors.New("lending-engine-core:currency mismatch")
+
+// ErrInvalidAccountState is returned when an operation is not permitted in the account's current state.
+var ErrInvalidAccountState = errors.New("lending-engine-core:invalid account state")
 var ErrSimulationProductOrigination = errors.New("this product is simulation-only and cannot be used for account origination")
 
 const (
@@ -568,10 +571,11 @@ func (c *CreditAccount) CheckForClosure(schedules []entity.InstallmentSchedule) 
 // delayed or replayed queue message must not wind days past due and lateness back. A rerun on the
 // same day goes ahead; interest, penalty and statements have their own same-day guards.
 func (c *CreditAccount) BeginEOD(now time.Time) bool {
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	nowUTC := now.UTC()
+	day := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC)
 	if c.LastAccountAppraisalDate != nil {
-		last := *c.LastAccountAppraisalDate
-		lastDay := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, last.Location())
+		lastUTC := c.LastAccountAppraisalDate.UTC()
+		lastDay := time.Date(lastUTC.Year(), lastUTC.Month(), lastUTC.Day(), 0, 0, 0, 0, time.UTC)
 		if day.Before(lastDay) {
 			return false
 		}
@@ -743,10 +747,13 @@ func (c *CreditAccount) setTotals(t componentTotals) {
 	c.PaidFee, c.PaidPenalty = decimal.Format(t.paidFee), decimal.Format(t.paidPenalty)
 }
 
-// UpdateDueAmounts reconciles total due amounts from all schedules
+// UpdateDueAmounts reconciles total due amounts from all active (non-restructured) schedules
 func (c *CreditAccount) UpdateDueAmounts(schedules []entity.InstallmentSchedule) {
 	var t componentTotals
 	for _, s := range schedules {
+		if s.State == valueobject.ScheduleStateRestructured {
+			continue
+		}
 		t.add(s.DuePrincipalAmt, s.DueInterestAmt, s.DueFeeAmt, s.DuePenaltyAmt, s.PaidPrincipalAmt, s.PaidInterestAmt, s.PaidFeeAmt, s.PaidPenaltyAmt)
 	}
 	c.setTotals(t)
@@ -1581,16 +1588,32 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 		}
 	}
 
+	// Capture the earliest unpaid schedule BEFORE marking old unpaid schedules RESTRUCTURED
+	// so ReamortizationStrategyLastInstallment can preserve the previous installment amount.
+	var firstUnpaid *entity.InstallmentSchedule
 	maxInstallmentNum := 0
 	for i := range schedules {
 		if schedules[i].InstallmentNumber > maxInstallmentNum {
 			maxInstallmentNum = schedules[i].InstallmentNumber
 		}
 		if schedules[i].State != valueobject.ScheduleStatePaid && schedules[i].State != valueobject.ScheduleStateRestructured {
+			if firstUnpaid == nil || schedules[i].InstallmentNumber < firstUnpaid.InstallmentNumber {
+				cp := schedules[i]
+				firstUnpaid = &cp
+			}
 			schedules[i].State = valueobject.ScheduleStateRestructured
+			schedules[i].DuePrincipalAmt = "0.0000"
+			schedules[i].DueInterestAmt = "0.0000"
+			schedules[i].DueFeeAmt = "0.0000"
+			schedules[i].DuePenaltyAmt = "0.0000"
+			schedules[i].DaysPastDue = 0
 			schedules[i].UpdatedAt = now
 		}
 	}
+
+	// Recompute Due* totals excluding the now-replaced schedules so capNewScheduleInterest
+	// does not double-count replaced schedules' unpaid interest against the OJK cap.
+	c.UpdateDueAmounts(schedules)
 
 	c.InterestRate = newRate
 	c.RepaymentNumberOfInstallments = newInstallments
@@ -1599,15 +1622,6 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 
 	var newSchedules []entity.InstallmentSchedule
 	if c.ReamortizationStrategy == string(valueobject.ReamortizationStrategyLastInstallment) {
-		var firstUnpaid *entity.InstallmentSchedule
-		for i := range schedules {
-			if schedules[i].State != valueobject.ScheduleStatePaid && schedules[i].State != valueobject.ScheduleStateRestructured {
-				if firstUnpaid == nil || schedules[i].InstallmentNumber < firstUnpaid.InstallmentNumber {
-					firstUnpaid = &schedules[i]
-				}
-			}
-		}
-
 		prevPMT := decimal.Zero()
 		if firstUnpaid != nil {
 			prevPMT = decimal.ParseOrZero(firstUnpaid.ExpectedPrincipalAmt).Add(decimal.ParseOrZero(firstUnpaid.ExpectedInterestAmt))

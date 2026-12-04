@@ -10,6 +10,7 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/valueobject"
 	"github.com/crediq/core/internal/pkg/core-engine/repository"
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 type RestructureUsecase interface {
@@ -59,8 +60,8 @@ func (u *restructureUsecaseImpl) Execute(ctx context.Context, accountID string, 
 			return err
 		}
 
-		// Save fee charge transaction if restructure fee is specified
-		if restructureFee != "" {
+		// Save fee charge transaction if a positive restructure fee is specified
+		if feeVal := decimal.Round4(decimal.ParseOrZero(restructureFee)); feeVal.IsPositive() {
 			feeTxn := entity.BuildCreditTransaction(
 				account.CompanyID,
 				account.ID,

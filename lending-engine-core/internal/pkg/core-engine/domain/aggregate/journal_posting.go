@@ -67,8 +67,13 @@ func journalAccountsFor(account *CreditAccount, txn *entity.CreditTransaction) (
 
 	case valueobject.TransactionTypeFeeCharge:
 		if account.RestructureFeeHandling == string(valueobject.RestructureFeeHandlingCapitalize) {
-			debitAccountCode = account.GLPrincipalPortfolioCode
-			creditAccountCode = account.GLFeeIncomeCode
+			if txn.EntryType == valueobject.EntryTypeCredit {
+				debitAccountCode = account.GLFeeIncomeCode
+				creditAccountCode = account.GLPrincipalPortfolioCode
+			} else {
+				debitAccountCode = account.GLPrincipalPortfolioCode
+				creditAccountCode = account.GLFeeIncomeCode
+			}
 		} else {
 			return "", "", false
 		}

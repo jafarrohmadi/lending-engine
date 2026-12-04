@@ -63,6 +63,36 @@ func (_m *PaymentRepository) GetByID(ctx context.Context, id string) (*aggregate
 	return r0, r1
 }
 
+// GetByIDForUpdate provides a mock function with given fields: ctx, id
+func (_m *PaymentRepository) GetByIDForUpdate(ctx context.Context, id string) (*aggregate.Payment, error) {
+	ret := _m.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByIDForUpdate")
+	}
+
+	var r0 *aggregate.Payment
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*aggregate.Payment, error)); ok {
+		return rf(ctx, id)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *aggregate.Payment); ok {
+		r0 = rf(ctx, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*aggregate.Payment)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
 // ListByAccountID provides a mock function with given fields: ctx, accountID
 func (_m *PaymentRepository) ListByAccountID(ctx context.Context, accountID string) ([]aggregate.Payment, error) {
 	ret := _m.Called(ctx, accountID)

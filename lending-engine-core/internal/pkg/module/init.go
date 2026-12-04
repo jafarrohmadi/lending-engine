@@ -8,7 +8,8 @@ import (
 	"go.uber.org/fx"
 )
 
-var Module = fx.Options(
+// CoreModule provides platform repositories and usecases without HTTP route registration.
+var CoreModule = fx.Options(
 	fx.Provide(
 		repository.NewTransactionManager,
 		repository.NewCompanyRepository,
@@ -38,6 +39,11 @@ var Module = fx.Options(
 		controller.NewCreateCollectionActionController,
 		controller.NewRegisterWebhookController,
 	),
+)
+
+// Module wires CoreModule plus HTTP route registration for cmd/http.
+var Module = fx.Options(
+	CoreModule,
 	fx.Invoke(registerCompanyRoutes),
 	fx.Invoke(registerProductRoutes),
 	fx.Invoke(registerCollectionRoutes),

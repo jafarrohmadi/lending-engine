@@ -57,6 +57,9 @@ func (u *disburseLoanUsecaseImpl) Execute(ctx context.Context, accountID string,
 				return fmt.Errorf("failed to save schedule: %w", err)
 			}
 		}
+		if len(schedules) > 0 {
+			account.UpdateDueAmounts(schedules)
+		}
 
 		if transaction != nil {
 			if err := uow.TransactionRepo().Create(ctx, transaction); err != nil {

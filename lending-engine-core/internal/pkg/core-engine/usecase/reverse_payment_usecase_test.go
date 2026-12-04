@@ -72,7 +72,7 @@ func TestReversePaymentUsecase_Execute(t *testing.T) {
 					},
 				}
 
-				paymentRepo.On("GetByID", mock.Anything, "pay-123").Return(payment, nil).Once()
+				paymentRepo.On("GetByIDForUpdate", mock.Anything, "pay-123").Return(payment, nil).Once()
 				accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-123").Return(account, nil).Once()
 				txnRepo.On("ListByPaymentID", mock.Anything, "pay-123").Return(txns, nil).Once()
 				scheduleRepo.On("ListByAccountID", mock.Anything, "acc-123").Return(schedules, nil).Once()
@@ -111,7 +111,7 @@ func TestReversePaymentUsecase_Execute(t *testing.T) {
 		{
 			name: "Failure - Payment wrong status",
 			setupMocks: func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, paymentRepo *mocks.PaymentRepository, accountRepo *mocks.AccountRepository, txnRepo *mocks.TransactionRepository, scheduleRepo *mocks.ScheduleRepository, journalRepo *mocks.JournalRepository, fundingRepo *mocks.FundingRepository, outboxRepo *mocks.OutboxRepository, payment *aggregate.Payment) {
-				paymentRepo.On("GetByID", mock.Anything, "pay-123").Return(payment, nil).Once()
+				paymentRepo.On("GetByIDForUpdate", mock.Anything, "pay-123").Return(payment, nil).Once()
 				uow.On("PaymentRepo").Return(paymentRepo).Once()
 
 				txManager.On("ExecuteInTx", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {

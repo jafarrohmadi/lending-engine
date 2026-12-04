@@ -11,7 +11,9 @@ import (
 	"go.uber.org/fx"
 )
 
-var Module = fx.Options(
+// CoreModule provides repositories, usecases, controllers, and workers without HTTP route registration.
+// Worker binaries (cmd/cron, cmd/consumer) include CoreModule directly.
+var CoreModule = fx.Options(
 	fx.Provide(
 		repository.NewTransactionManager,
 		repository.NewAccountRepository,
@@ -71,6 +73,11 @@ var Module = fx.Options(
 
 		worker.NewOutboxRelayWorker,
 	),
+)
+
+// Module wires CoreModule plus HTTP route registration and the outbox relay worker for cmd/http.
+var Module = fx.Options(
+	CoreModule,
 	fx.Invoke(registerAccountRoutes),
 	fx.Invoke(registerScheduleRoutes),
 	fx.Invoke(registerPaymentRoutes),

@@ -31,6 +31,9 @@ func startConsumer(
 
 	lifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
+			if rabbitConn == nil {
+				return fmt.Errorf("RabbitMQ connection is unavailable; cannot start EOD consumer")
+			}
 			var err error
 			ch, err = rabbitConn.Channel()
 			if err != nil {
@@ -120,8 +123,8 @@ func main() {
 		logger.Module,
 		database.Module,
 		rabbitmq.Module,
-		core_engine.Module,
-		module.Module,
+		core_engine.CoreModule,
+		module.CoreModule,
 		fx.Invoke(startConsumer),
 	)
 

@@ -27,6 +27,7 @@ var unprocessableErrors = []error{
 	aggregate.ErrDrawdownNotSupported,
 	aggregate.ErrDrawdownNotAuthorized,
 	aggregate.ErrDrawdownAmountExceeded,
+	aggregate.ErrInvalidAccountState,
 }
 
 func HandleError(ctx context.Context, err error) *response.ApiResponse {

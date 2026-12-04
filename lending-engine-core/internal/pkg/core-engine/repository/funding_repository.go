@@ -62,7 +62,7 @@ func (r *fundingRepositoryImpl) GetSourceByID(ctx context.Context, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT * FROM funding_sources WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
+	query := `SELECT * FROM funding_sources WHERE id = $1 AND ($2::text = '' OR company_id = $2) FOR UPDATE`
 	var source aggregate.FundingSource
 	if err := sqlx.GetContext(ctx, r.ext, &source, query, id, scope); err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ func (r *fundingRepositoryImpl) GetSourceByID(ctx context.Context, id string) (*
 }
 
 func (r *fundingRepositoryImpl) ListSourcesByCompanyAndCurrency(ctx context.Context, companyID string, currencyCode string) ([]aggregate.FundingSource, error) {
-	query := `SELECT * FROM funding_sources WHERE company_id = $1 AND currency_code = $2 ORDER BY created_at ASC`
+	query := `SELECT * FROM funding_sources WHERE company_id = $1 AND currency_code = $2 ORDER BY created_at ASC FOR UPDATE`
 	var sources []aggregate.FundingSource
 	if err := sqlx.SelectContext(ctx, r.ext, &sources, query, companyID, currencyCode); err != nil {
 		return nil, err
@@ -113,6 +113,7 @@ func (r *fundingRepositoryImpl) ListAllocationsByAccountID(ctx context.Context, 
 
 func (r *fundingRepositoryImpl) UpdateAllocation(ctx context.Context, allocation *entity.FundingAllocation) error {
 	query := `UPDATE funding_allocations SET 
+		allocation_percentage = :allocation_percentage,
 		allocated_amount = :allocated_amount, 
 		status = :status, 
 		updated_at = :updated_at 

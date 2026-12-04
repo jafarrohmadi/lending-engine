@@ -109,7 +109,7 @@ func (s *InstallmentSchedule) IsFullyPaid() bool {
 
 // CalculateDue checks if the schedule is past due and updates the state and DaysPastDue
 func (s *InstallmentSchedule) CalculateDue(now time.Time) {
-	if s.IsFullyPaid() {
+	if s.IsFullyPaid() || s.State == valueobject.ScheduleStateRestructured {
 		return
 	}
 
