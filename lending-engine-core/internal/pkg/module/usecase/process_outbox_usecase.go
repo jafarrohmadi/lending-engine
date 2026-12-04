@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"time"
 
@@ -30,7 +29,24 @@ type processOutboxUsecaseImpl struct {
 const (
 	outboxHTTPTimeout = 10 * time.Second
 	outboxBatchSize   = 10
+
+	webhookRetryBase = time.Minute
+	webhookRetryCap  = time.Hour
 )
+
+// webhookRetryDelay is the wait before the next delivery attempt after retryCount failures:
+// 1m, 2m, 4m ... capped at one hour. The old 2^n minutes had no cap and overflowed
+// time.Duration after about 27 failures. The sender stops after repository.WebhookMaxAttempts.
+func webhookRetryDelay(retryCount int) time.Duration {
+	delay := webhookRetryBase
+	for i := 1; i < retryCount; i++ {
+		delay *= 2
+		if delay >= webhookRetryCap {
+			return webhookRetryCap
+		}
+	}
+	return delay
+}
 
 func NewProcessOutboxUsecase(tm repository.TransactionManager) ProcessOutboxUsecase {
 	return &processOutboxUsecaseImpl{
@@ -78,7 +94,7 @@ func (u *processOutboxUsecaseImpl) Execute(ctx context.Context) error {
 			_ = u.txManager.ExecuteInTx(ctx, func(txUow repository.UnitOfWork) error {
 				event.Status = repository.OutboxStatusFailed
 				event.RetryCount++
-				event.NextRetryAt = time.Now().Add(5 * time.Minute)
+				event.NextRetryAt = time.Now().Add(webhookRetryDelay(event.RetryCount))
 				return txUow.OutboxRepo().UpdateEvent(ctx, &event)
 			})
 			continue
@@ -119,6 +135,9 @@ func (u *processOutboxUsecaseImpl) Execute(ctx context.Context) error {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Webhook-Signature", sig)
 			req.Header.Set("X-Webhook-Event", event.EventType)
+			// Delivery is at least once (a row left in PROCESSING by a crashed sender is sent
+			// again), so receivers need a stable id to drop repeats.
+			req.Header.Set("X-Webhook-Event-Id", event.ID)
 
 			resp, err := u.httpClient.Do(req)
 			if err != nil {
@@ -174,8 +193,7 @@ func (u *processOutboxUsecaseImpl) Execute(ctx context.Context) error {
 				event.Status = repository.OutboxStatusProcessed
 			} else {
 				event.RetryCount++
-				backoffMins := int(math.Pow(2, float64(event.RetryCount)))
-				event.NextRetryAt = time.Now().Add(time.Duration(backoffMins) * time.Minute)
+				event.NextRetryAt = time.Now().Add(webhookRetryDelay(event.RetryCount))
 				event.Status = repository.OutboxStatusFailed
 			}
 

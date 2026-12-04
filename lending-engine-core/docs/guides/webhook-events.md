@@ -57,7 +57,17 @@ curl -X POST http://localhost:8080/api/v1/webhooks \
 
 ## 📦 3. Delivery Envelope
 
-Every webhook event is delivered as an HTTP POST request with a JSON body containing a **delivery envelope**. The envelope wraps the event data and includes metadata:
+> **Current behaviour.** The sender posts the event payload itself as the request body (the `payload` object below, not the envelope). Event metadata travels in headers:
+>
+> | Header | Content |
+> |---|---|
+> | `X-Webhook-Event` | Event type, e.g. `PAYMENT_COMPLETED` |
+> | `X-Webhook-Event-Id` | Outbox event id. Stable across retries; use it to drop repeats |
+> | `X-Webhook-Signature` | Hex HMAC-SHA256 of the raw body with the endpoint secret |
+>
+> The envelope below is the event schema used in `docs/reference/event-schemas/`; it is not what the HTTP body contains today.
+
+The event schema wraps the event data with metadata:
 
 ```json
 {
@@ -93,24 +103,28 @@ When a webhook delivery fails (HTTP status outside 2xx range or timeout), `lendi
 
 **Retry Configuration:**
 
-- **Max Retries**: 10 attempts
-- **Initial Delay**: 5 seconds
+- **Max Attempts**: 10 failed attempts, then delivery stops
+- **Initial Delay**: 1 minute
 - **Backoff Multiplier**: 2x (exponential)
-- **Max Delay**: 3600 seconds (1 hour)
-- **Timeout per Request**: 30 seconds
+- **Max Delay**: 1 hour
+- **Timeout per Request**: 10 seconds
+- **Polling**: the sender checks for due events every 10 seconds, so a retry can start up to 10 seconds after its time
 
 **Retry Sequence:**
-1. Attempt 1: immediate
-2. Attempt 2: +5s delay
-3. Attempt 3: +10s delay
-4. Attempt 4: +20s delay
-5. Attempt 5: +40s delay
-6. ... (continues doubling up to 1 hour max)
-7. Attempt 10: final retry at max delay
+1. Attempt 1: when the event is created
+2. Attempt 2: +1 minute
+3. Attempt 3: +2 minutes
+4. Attempt 4: +4 minutes
+5. ... (doubling: 8, 16, 32 minutes, then 1 hour)
+6. Attempt 10: last attempt; no retry after it fails
 
-**Dead-Letter Handling:**
+An event counts as delivered when at least one of the company's endpoints accepts it. A failure retries every endpoint of the company, so an endpoint that already accepted the event can receive it again; use `X-Webhook-Event-Id` to drop the repeat.
 
-After 10 failed attempts, the event is moved to a `dead_letter_events` table and no further delivery is attempted. A diagnostic record is preserved for manual investigation. The receiving system can query the dead-letter log to identify and reprocess failed events.
+**After the last attempt:**
+
+The event stays in `outbox_events` with status `FAILED` and `retry_count = 10`, and is not sent again. Each attempt is recorded in `webhook_delivery_logs` (HTTP status, response body, error). To resend, set the row back to `PENDING` with `retry_count = 0`.
+
+If the sender stops while delivering (crash or restart), the event is picked up again after 15 minutes. This can deliver it twice.
 
 **Acknowledgment:**
 
@@ -120,16 +134,17 @@ A successful delivery is confirmed when the receiving endpoint returns HTTP stat
 
 ## 🔐 5. Signature Validation
 
-Every webhook request includes an `X-Signature` header containing an HMAC-SHA256 signature. Use this to verify the request authenticity and integrity.
+Every webhook request includes an `X-Webhook-Signature` header containing an HMAC-SHA256 signature of the raw body. Use it to verify that the request came from the engine and was not changed.
 
 **Signature Generation (server-side, for reference):**
 
 ```
 payload_body = raw HTTP body (before JSON parsing)
-timestamp = request header X-Timestamp (ISO 8601 format)
-signature = HMAC-SHA256(secret, timestamp + "." + payload_body)
-Header: X-Signature: sha256={hex_encoded_signature}
+signature    = hex(HMAC-SHA256(endpoint_secret, payload_body))
+Header: X-Webhook-Signature: {signature}     (lowercase hex, no prefix)
 ```
+
+The signature covers the body only; there is no timestamp. To reject replays, store each `X-Webhook-Event-Id` you have processed and ignore repeats.
 
 **Verification Example (Node.js):**
 
@@ -137,28 +152,22 @@ Header: X-Signature: sha256={hex_encoded_signature}
 const crypto = require('crypto');
 
 function verifyWebhookSignature(req, secret) {
-  const signature = req.headers['x-signature'];
-  const timestamp = req.headers['x-timestamp'];
-  const body = req.rawBody; // raw unparsed body
+  const signature = req.headers['x-webhook-signature'];
+  const body = req.rawBody; // raw unparsed body (Buffer)
 
-  if (!signature || !timestamp || !body) {
+  if (!signature || !body) {
     return false;
   }
 
-  // Reconstruct the signed message
-  const signedMessage = timestamp + '.' + body;
-
-  // Generate expected signature
-  const expected = 'sha256=' + crypto
+  const expected = crypto
     .createHmac('sha256', secret)
-    .update(signedMessage)
+    .update(body)
     .digest('hex');
 
-  // Constant-time comparison to prevent timing attacks
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expected)
-  );
+  // Constant-time comparison; lengths must match first
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 // Usage in Express middleware
@@ -178,24 +187,14 @@ app.post('/webhooks/crediq', (req, res) => {
 ```python
 import hmac
 import hashlib
-from datetime import datetime
-
 def verify_webhook_signature(headers, body, secret):
-    signature = headers.get('X-Signature', '')
-    timestamp = headers.get('X-Timestamp', '')
+    signature = headers.get('X-Webhook-Signature', '')
 
-    if not signature or not timestamp:
+    if not signature:
         return False
 
-    # Reconstruct the signed message
-    signed_message = f"{timestamp}.{body.decode() if isinstance(body, bytes) else body}"
-
-    # Generate expected signature
-    expected = 'sha256=' + hmac.new(
-        secret.encode(),
-        signed_message.encode(),
-        hashlib.sha256
-    ).hexdigest()
+    raw = body if isinstance(body, bytes) else body.encode()
+    expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
 
     # Constant-time comparison
     return hmac.compare_digest(signature, expected)

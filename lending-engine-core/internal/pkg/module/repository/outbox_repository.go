@@ -21,14 +21,27 @@ func NewOutboxRepository(ext sqlx.ExtContext) OutboxRepository {
 	return &outboxRepositoryImpl{ext: ext}
 }
 
+// WebhookMaxAttempts is the number of failed delivery attempts after which an event is no longer
+// sent. It stays FAILED with its retry_count, and its delivery logs show why.
+const WebhookMaxAttempts = 10
+
+// webhookProcessingTimeout is how long a row may stay PROCESSING before it is treated as left
+// behind by a sender that crashed between claiming and recording the result. One batch of 10
+// events with a 10s timeout per endpoint stays well inside it.
+const webhookProcessingTimeout = "15 minutes"
+
+// ListPendingEvents claims rows to deliver: new ones, failed ones whose retry time has come and
+// that have attempts left, and PROCESSING rows abandoned by a crashed sender.
 func (r *outboxRepositoryImpl) ListPendingEvents(ctx context.Context, limit int) ([]OutboxEvent, error) {
-	query := `SELECT * FROM outbox_events 
-	          WHERE status = 'PENDING' OR (status = 'FAILED' AND (next_retry_at IS NULL OR next_retry_at <= NOW()))
-	          ORDER BY created_at ASC 
+	query := `SELECT * FROM outbox_events
+	          WHERE status = 'PENDING'
+	             OR (status = 'FAILED' AND retry_count < $2 AND (next_retry_at IS NULL OR next_retry_at <= NOW()))
+	             OR (status = 'PROCESSING' AND updated_at < NOW() - $3::interval)
+	          ORDER BY created_at ASC
 	          LIMIT $1
 	          FOR UPDATE SKIP LOCKED`
 	var events []OutboxEvent
-	if err := sqlx.SelectContext(ctx, r.ext, &events, query, limit); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &events, query, limit, WebhookMaxAttempts, webhookProcessingTimeout); err != nil {
 		return nil, err
 	}
 	return events, nil
