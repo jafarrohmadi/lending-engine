@@ -17,6 +17,7 @@ import (
 )
 
 var ErrMaxRestructureExceeded = errors.New("lending-engine-core:max restructure exceeded")
+var ErrCurrencyMismatch = errors.New("lending-engine-core:currency mismatch")
 var ErrSimulationProductOrigination = errors.New("this product is simulation-only and cannot be used for account origination")
 
 const (
@@ -302,23 +303,47 @@ func (c *CreditAccount) ProcessInstallmentPayment(schedules []entity.Installment
 		totalFeeAlloc += alloc.Fee
 		totalPenAlloc += alloc.Penalty
 
+		// Each allocation transaction records the schedule it was applied to, so that a
+		// payment reversal can find and unwind exactly what this payment changed.
+		scheduleID := sched.ID
+		repayment := func(txnType valueobject.TransactionType, amount float64) entity.CreditTransaction {
+			txn := *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, txnType, strconv.FormatFloat(amount, 'f', 4, 64), c.CurrencyCode, description)
+			txn.ScheduleID = &scheduleID
+			return txn
+		}
 		if alloc.Penalty > 0 {
-			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, strconv.FormatFloat(alloc.Penalty, 'f', 4, 64), c.CurrencyCode, description))
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPenalty, alloc.Penalty))
 		}
 		if alloc.Fee > 0 {
-			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentFee, strconv.FormatFloat(alloc.Fee, 'f', 4, 64), c.CurrencyCode, description))
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentFee, alloc.Fee))
 		}
 		if alloc.Interest > 0 {
-			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentInterest, strconv.FormatFloat(alloc.Interest, 'f', 4, 64), c.CurrencyCode, description))
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentInterest, alloc.Interest))
 		}
 		if alloc.Principal > 0 {
-			transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, strconv.FormatFloat(alloc.Principal, 'f', 4, 64), c.CurrencyCode, description))
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPrincipal, alloc.Principal))
 		}
 	}
 
 	c.RecordAllocation(totalPrincipalAlloc, totalIntAlloc, totalFeeAlloc, totalPenAlloc)
 
+	// The principal balance moves at the moment of payment. The EOD no longer derives it
+	// from transactions (that double counted disbursements and statement repayments).
+	if totalPrincipalAlloc > 0 {
+		c.reducePrincipalBalance(totalPrincipalAlloc)
+	}
+
 	return remaining, transactions
+}
+
+// reducePrincipalBalance lowers the outstanding principal, never below zero.
+func (c *CreditAccount) reducePrincipalBalance(amount float64) {
+	bal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+	bal -= amount
+	if bal < 0 {
+		bal = 0
+	}
+	c.EodBalancePrincipal = strconv.FormatFloat(bal, 'f', 4, 64)
 }
 
 // RecordAllocation applies allocated amounts to the aggregate account level fields
@@ -437,16 +462,14 @@ func (c *CreditAccount) UnwindAllocation(principal, interest, fee, penalty float
 	c.UpdatedAt = time.Now()
 }
 
-// ProcessOverpayment handles excess payment amounts
+// ProcessOverpayment handles excess payment amounts. An empty or unknown handling mode is
+// treated as ADVANCE_PAYMENT so that money received is never silently dropped.
 func (c *CreditAccount) ProcessOverpayment(unallocated float64) error {
 	if unallocated <= 0 {
 		return nil
 	}
 
-	if c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
-		bal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
-		c.AdvancePaymentBalance = strconv.FormatFloat(bal+unallocated, 'f', 4, 64)
-	} else if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+	if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
 		principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
 		newPrincipal := principal - unallocated
 
@@ -456,9 +479,25 @@ func (c *CreditAccount) ProcessOverpayment(unallocated float64) error {
 			newPrincipal = 0
 		}
 		c.EodBalancePrincipal = strconv.FormatFloat(newPrincipal, 'f', 4, 64)
+	} else {
+		bal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
+		c.AdvancePaymentBalance = strconv.FormatFloat(bal+unallocated, 'f', 4, 64)
 	}
 	c.UpdatedAt = time.Now()
 	return nil
+}
+
+// ApplyOverpayment applies the unallocated part of a payment to the account and returns the
+// OVERPAYMENT ledger transaction that records it (nil when there is nothing to apply).
+// It is the single place where an overpayment changes balances.
+func (c *CreditAccount) ApplyOverpayment(unallocated float64, description string) (*entity.CreditTransaction, error) {
+	if unallocated <= 0 {
+		return nil, nil
+	}
+	if err := c.ProcessOverpayment(unallocated); err != nil {
+		return nil, err
+	}
+	return entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, strconv.FormatFloat(unallocated, 'f', 4, 64), c.CurrencyCode, description+" - Overpayment"), nil
 }
 
 // CheckForClosure checks if all schedules are paid and closes the account if so
@@ -1060,6 +1099,27 @@ func (c *CreditAccount) ProcessStatementPayment(statements []entity.BillingState
 			totalPrincipalAlloc += alloc.Principal
 		}
 
+		// One transaction per component per statement, each linked to the statement, so a
+		// reversal can unwind this payment statement by statement.
+		statementID := stmt.ID
+		repayment := func(txnType valueobject.TransactionType, amount float64) entity.CreditTransaction {
+			txn := *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, txnType, strconv.FormatFloat(amount, 'f', 4, 64), c.CurrencyCode, description)
+			txn.StatementID = &statementID
+			return txn
+		}
+		if alloc.Penalty > 0 {
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPenalty, alloc.Penalty))
+		}
+		if alloc.Fee > 0 {
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentFee, alloc.Fee))
+		}
+		if alloc.Interest > 0 {
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentInterest, alloc.Interest))
+		}
+		if alloc.Principal > 0 {
+			transactions = append(transactions, repayment(valueobject.TransactionTypeRepaymentPrincipal, alloc.Principal))
+		}
+
 		// Update statement totals
 		totalPaid, _ := strconv.ParseFloat(stmt.TotalPayments, 64)
 		stmt.TotalPayments = strconv.FormatFloat(totalPaid+alloc.Total(), 'f', 4, 64)
@@ -1074,39 +1134,15 @@ func (c *CreditAccount) ProcessStatementPayment(statements []entity.BillingState
 		stmt.UpdatedAt = time.Now()
 	}
 
-	// Generate master transactions for the entire payment allocation
-	if totalPenAlloc > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPenalty, strconv.FormatFloat(totalPenAlloc, 'f', 4, 64), c.CurrencyCode, description))
-	}
-	if totalFeeAlloc > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentFee, strconv.FormatFloat(totalFeeAlloc, 'f', 4, 64), c.CurrencyCode, description))
-	}
-	if totalIntAlloc > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentInterest, strconv.FormatFloat(totalIntAlloc, 'f', 4, 64), c.CurrencyCode, description))
-	}
 	if totalPrincipalAlloc > 0 {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeRepaymentPrincipal, strconv.FormatFloat(totalPrincipalAlloc, 'f', 4, 64), c.CurrencyCode, description))
-
-		// Update Master EodBalancePrincipal
-		eodBal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-		newEodBal := eodBal - totalPrincipalAlloc
-		if newEodBal < 0 {
-			newEodBal = 0
-		}
-		c.EodBalancePrincipal = strconv.FormatFloat(newEodBal, 'f', 4, 64)
+		c.reducePrincipalBalance(totalPrincipalAlloc)
 	}
 
 	c.UpdateDueAmountsStatement(statements)
 	c.UpdatedAt = time.Now()
 
-	// If there's remaining overpayment, create a single overpayment transaction
-	if remaining > 0 && c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
-		transactions = append(transactions, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, strconv.FormatFloat(remaining, 'f', 4, 64), c.CurrencyCode, description+" - Overpayment"))
-
-		advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
-		c.AdvancePaymentBalance = strconv.FormatFloat(advBal+remaining, 'f', 4, 64)
-	}
-
+	// Overpayment is applied once, by ApplyOverpayment, called by the use case for both
+	// repayment structures. It is deliberately not handled here.
 	return remaining, transactions
 }
 
@@ -1150,16 +1186,17 @@ func (c *CreditAccount) ReverseInstallmentPayment(schedules []entity.Installment
 	for _, txn := range reversedTxns {
 		if txn.TransactionType == valueobject.TransactionTypeOverpayment {
 			amt, _ := strconv.ParseFloat(txn.Amount, 64)
-			if c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
+			if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
+			} else {
+				// ADVANCE_PAYMENT, and the default applied by ProcessOverpayment.
 				advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
 				newAdvBal := advBal - amt
 				if newAdvBal < 0 {
 					newAdvBal = 0
 				}
 				c.AdvancePaymentBalance = strconv.FormatFloat(newAdvBal, 'f', 4, 64)
-			} else if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
-				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
 			}
 		}
 	}
@@ -1208,16 +1245,17 @@ func (c *CreditAccount) ReverseStatementPayment(statements []entity.BillingState
 	for _, txn := range reversedTxns {
 		if txn.TransactionType == valueobject.TransactionTypeOverpayment {
 			amt, _ := strconv.ParseFloat(txn.Amount, 64)
-			if c.OverpaymentHandling == string(valueobject.OverpaymentAdvancePayment) {
+			if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
+				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
+			} else {
+				// ADVANCE_PAYMENT, and the default applied by ProcessOverpayment.
 				advBal, _ := strconv.ParseFloat(c.AdvancePaymentBalance, 64)
 				newAdvBal := advBal - amt
 				if newAdvBal < 0 {
 					newAdvBal = 0
 				}
 				c.AdvancePaymentBalance = strconv.FormatFloat(newAdvBal, 'f', 4, 64)
-			} else if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
-				principal, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
-				c.EodBalancePrincipal = strconv.FormatFloat(principal+amt, 'f', 4, 64)
 			}
 		}
 	}

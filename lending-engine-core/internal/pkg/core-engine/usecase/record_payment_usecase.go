@@ -43,6 +43,9 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 		if paymentAmt <= 0 {
 			return fmt.Errorf("invalid payment amount: %s", cmd.Amount)
 		}
+		if cmd.CurrencyCode != account.CurrencyCode {
+			return fmt.Errorf("%w: payment is in %q but the account is in %q", aggregate.ErrCurrencyMismatch, cmd.CurrencyCode, account.CurrencyCode)
+		}
 
 		author := "SYSTEM"
 		if userID, ok := ctx.Value("user_id").(string); ok && userID != "" {
@@ -82,16 +85,8 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 			}
 		}
 
-		for _, txn := range transactions {
-			t := txn
-			if err := uow.TransactionRepo().Create(ctx, &t); err != nil {
-				return fmt.Errorf("failed to create transaction record: %w", err)
-			}
-			if err := PostJournalEntryIfNeeded(ctx, uow, account, &t); err != nil {
-				return fmt.Errorf("failed to post journal entry: %w", err)
-			}
-		}
-
+		// The payment row is created first: every ledger transaction below references it,
+		// which is what lets a later reversal find the allocations this payment made.
 		payment := aggregate.BuildPayment(
 			cmd.CompanyID,
 			accountID,
@@ -107,8 +102,23 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 			return fmt.Errorf("failed to create payment record: %w", err)
 		}
 
-		if err := account.ProcessOverpayment(remaining); err != nil {
+		overpaymentTxn, err := account.ApplyOverpayment(remaining, "Repayment "+cmd.ExternalReference)
+		if err != nil {
 			return err
+		}
+		if overpaymentTxn != nil {
+			transactions = append(transactions, *overpaymentTxn)
+		}
+
+		for _, txn := range transactions {
+			t := txn
+			t.PaymentID = &payment.ID
+			if err := uow.TransactionRepo().Create(ctx, &t); err != nil {
+				return fmt.Errorf("failed to create transaction record: %w", err)
+			}
+			if err := PostJournalEntryIfNeeded(ctx, uow, account, &t); err != nil {
+				return fmt.Errorf("failed to post journal entry: %w", err)
+			}
 		}
 
 		if account.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {

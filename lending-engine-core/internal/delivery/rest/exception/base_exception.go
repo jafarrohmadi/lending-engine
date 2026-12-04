@@ -9,13 +9,22 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 )
 
+// unprocessableErrors are domain rule violations that the caller can fix. They are reported
+// as 422 with the error message instead of a generic 500.
+var unprocessableErrors = []error{
+	aggregate.ErrSimulationProductOrigination,
+	aggregate.ErrCurrencyMismatch,
+}
+
 func HandleError(ctx context.Context, err error) *response.ApiResponse {
-	if errors.Is(err, aggregate.ErrSimulationProductOrigination) {
-		code := "VALIDATION_ERROR"
-		return &response.ApiResponse{
-			StatusCode: 422,
-			ErrorCode:  &code,
-			Message:    err.Error(),
+	for _, validationErr := range unprocessableErrors {
+		if errors.Is(err, validationErr) {
+			code := "VALIDATION_ERROR"
+			return &response.ApiResponse{
+				StatusCode: 422,
+				ErrorCode:  &code,
+				Message:    err.Error(),
+			}
 		}
 	}
 

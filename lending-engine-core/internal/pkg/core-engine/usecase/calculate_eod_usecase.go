@@ -3,7 +3,6 @@ package usecase
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
@@ -66,40 +65,11 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 			return fmt.Errorf("failed to list transactions for account %s: %w", account.ID, err)
 		}
 
-		latestTxnDate := time.Time{}
-		if account.EodBalancePrincipalLastProcessedTransaction != nil {
-			latestTxnDate = *account.EodBalancePrincipalLastProcessedTransaction
-		}
-
-		newLatestTxnDate := latestTxnDate
-		netPrincipalDelta := 0.0
-
-		for _, txn := range txns {
-			if account.EodBalancePrincipalLastProcessedTransaction != nil && !txn.CreatedAt.After(*account.EodBalancePrincipalLastProcessedTransaction) {
-				continue
-			}
-
-			if txn.CreatedAt.After(newLatestTxnDate) {
-				newLatestTxnDate = txn.CreatedAt
-			}
-
-			amt, _ := strconv.ParseFloat(txn.Amount, 64)
-			if txn.TransactionType == valueobject.TransactionTypeDisbursement {
-				netPrincipalDelta += amt
-			} else if txn.TransactionType == valueobject.TransactionTypeRepaymentPrincipal {
-				netPrincipalDelta -= amt
-			}
-		}
-
-		watermarkDate := now
-		if account.EodBalancePrincipalLastProcessedTransaction != nil {
-			watermarkDate = *account.EodBalancePrincipalLastProcessedTransaction
-		}
-		if !newLatestTxnDate.IsZero() && newLatestTxnDate.After(watermarkDate) {
-			watermarkDate = newLatestTxnDate
-		}
-
-		account.UpdateEodBalance(netPrincipalDelta, watermarkDate)
+		// The principal balance is kept up to date at the moment each balance-changing event
+		// happens (disbursement, drawdown settlement, repayment, reversal, overpayment). EOD
+		// used to add the same movements again from the transaction log, which doubled every
+		// disbursement and statement repayment. It now only stamps the processing time.
+		account.UpdateEodBalance(0, now)
 
 		if account.RepaymentStructure == string(valueobject.RepaymentStructureStatement) {
 			statements, err := uow.StatementRepo().ListByAccountID(ctx, account.ID)
