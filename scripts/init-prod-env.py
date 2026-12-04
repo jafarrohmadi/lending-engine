@@ -8,6 +8,8 @@ env_path = Path("/home/ubuntu/lending-engine/prod.env")
 db_pw = secrets.token_hex(20)
 rmq_pw = secrets.token_hex(16)
 jwt_key = secrets.token_hex(32)
+# The core refuses to start in production with the well-known demo password (F-12).
+demo_pw = secrets.token_urlsafe(18)
 rmq_url = "".join(["amqp://", "lending", ":", rmq_pw, "@", "rabbitmq:5672/"])
 
 entries = [
@@ -25,7 +27,7 @@ entries = [
     ("JWT_SIGNING_KEY", jwt_key),
     ("CORS_ALLOWED_ORIGINS", "https://crediq.id,https://www.crediq.id"),
     ("SEED_DEMO_USERS", "true"),
-    ("DEMO_USER_PASS", "lending123"),
+    ("DEMO_USER_PASS", demo_pw),
 ]
 
 content = "\n".join(f"{k}={v}" for k, v in entries) + "\n"

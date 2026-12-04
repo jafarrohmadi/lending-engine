@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -44,22 +45,42 @@ type AuthHandler struct {
 	attempts map[string][]time.Time
 }
 
-func NewAuthHandler(db *sqlx.DB, log logger.ILogger) *AuthHandler {
+// NewAuthHandler fails, and so stops the application from starting, when production would seed
+// demo users with the well-known password (F-12).
+func NewAuthHandler(db *sqlx.DB, log logger.ILogger) (*AuthHandler, error) {
+	seed, err := demoSeeding()
+	if err != nil {
+		return nil, err
+	}
 	h := &AuthHandler{
 		db:       db,
 		log:      log,
 		attempts: make(map[string][]time.Time),
 	}
-	if !strings.EqualFold(os.Getenv("APP_ENV"), "production") || strings.EqualFold(os.Getenv("SEED_DEMO_USERS"), "true") {
-		if strings.EqualFold(os.Getenv("APP_ENV"), "production") && usesWellKnownDemoPassword() {
-			log.Error(context.Background(), "SECURITY: SEED_DEMO_USERS=true with the well-known default demo password in production. Anyone who has read the repository can sign in as ADMIN. Set DEMO_USER_PASS to a secret value, or set SEED_DEMO_USERS=false.")
-		}
+	if seed {
 		h.seedDefaultUsers()
 	}
 	h.loadRevokedTokens()
 	// Revocations made on any instance are visible to this one through the database.
 	middleware.SetRevocationLookup(h.lookupRevoked)
-	return h
+	return h, nil
+}
+
+// demoSeeding reports whether the demo users are seeded: always outside production, and in
+// production only with SEED_DEMO_USERS=true. In production that requires DEMO_USER_PASS to be a
+// secret: with it unset or set to the well-known value anyone who has read the repository could
+// sign in as ADMIN, so it is an error.
+func demoSeeding() (bool, error) {
+	if !strings.EqualFold(os.Getenv("APP_ENV"), "production") {
+		return true, nil
+	}
+	if !strings.EqualFold(os.Getenv("SEED_DEMO_USERS"), "true") {
+		return false, nil
+	}
+	if usesWellKnownDemoPassword() {
+		return false, errors.New("refusing to start: SEED_DEMO_USERS=true in production with DEMO_USER_PASS unset or set to the well-known default. Set DEMO_USER_PASS to a secret value, or set SEED_DEMO_USERS=false")
+	}
+	return true, nil
 }
 
 func (h *AuthHandler) loadRevokedTokens() {

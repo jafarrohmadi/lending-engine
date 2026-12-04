@@ -34,7 +34,8 @@ services:
       - AUTH_REQUIRED=true
       - DB_SSLMODE=${DB_SSLMODE:-disable}
       - SEED_DEMO_USERS=${SEED_DEMO_USERS:-false}
-      - DEMO_USER_PASS=${DEMO_USER_PASS:-lending123}
+      # No default: with SEED_DEMO_USERS=true the core refuses to start unless this is a secret.
+      - DEMO_USER_PASS=${DEMO_USER_PASS:-}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-https://crediq.id,https://www.crediq.id}
       - JWT_SIGNING_KEY=${JWT_SIGNING_KEY:?JWT_SIGNING_KEY must be set in production}
     logging:

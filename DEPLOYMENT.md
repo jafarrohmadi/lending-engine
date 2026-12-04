@@ -47,7 +47,7 @@ Generate production credentials automatically with `python3 scripts/init-prod-en
 | `RABBITMQ_USER` / `RABBITMQ_PASS` | `guest` / `guest` | Dedicated RabbitMQ user & random secret |
 | `RABBITMQ_URL` | Internal AMQP URI (`rabbitmq:5672`) | Authenticated AMQP/AMQPS URI using `RABBITMQ_USER` & `RABBITMQ_PASS` |
 | `SEED_DEMO_USERS` | `true` (non-prod) | `false` by default in prod; set `true` only if demo accounts are desired |
-| `DEMO_USER_PASS` | `lending123` | Override default demo credential when `SEED_DEMO_USERS=true` |
+| `DEMO_USER_PASS` | `lending123` | Required secret when `SEED_DEMO_USERS=true`; the core refuses to start in production if it is unset or `lending123` (`scripts/init-prod-env.py` generates one) |
 
 ---
 
@@ -136,4 +136,4 @@ Things that behave differently after the upgrade:
 - **Webhooks and the message broker** now track delivery separately (`000008`). Events that were marked processed before the upgrade are treated as already published to the broker; their webhooks were never sent and are not re-sent.
 - **Payments recorded before the upgrade cannot be reversed through the API** (their allocations were not linked to the payment). The call returns `422`.
 - `GET /api/v1/journal-entries` uses the signed-in company. `company_id` in the query is accepted for ADMIN tokens only.
-- Demo users: with `APP_ENV=production` and `SEED_DEMO_USERS=true`, the core logs a security error at start if `DEMO_USER_PASS` is unset or `lending123`. Set a secret value or turn seeding off.
+- Demo users: with `APP_ENV=production` and `SEED_DEMO_USERS=true`, the core **refuses to start** if `DEMO_USER_PASS` is unset or `lending123`. Set a secret value or turn seeding off. The demo apps (`apps/*/index.html`) sign in with `lending123`, so on a production deployment they need the new password written into the page, or a non-production deployment for the demo.
