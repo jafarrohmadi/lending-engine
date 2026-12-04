@@ -26,5 +26,8 @@ Each item names the finding id used in `.kiro/specs/security-fixes/findings.md` 
 
 - **F-28** Product creation rejects an empty or YEARS `repayment_period_unit` with 422 (statement products may omit it). Those units made flat interest cover N days or N years while due dates moved monthly. Products already stored with such a unit are not changed.
 - STATEMENT_ISSUED and ACCOUNT_DRAWDOWN_AUTHORIZED are now domain events written through the outbox mapper. Their payloads are unchanged.
+- **F-39** Webhook retries: the 2^n-minute backoff overflowed after about 27 failures and then retried on every run. Now 1 minute doubling to 1 hour, at most 10 attempts, and rows left PROCESSING by a crashed sender are picked up after 15 minutes. Requests carry `X-Webhook-Event-Id`. The webhook guide's retry, body and signature sections now match what is sent (`X-Webhook-Signature`, hex HMAC of the body).
+- **F-40** Migration 000010: the database refuses, at commit, a journal entry without lines or with debits different from credits, and lines that are not DEBIT/CREDIT or are negative.
+- **F-41** The 000001 down migration now drops the journal tables, so a full rollback works.
 ## Not changed (needs a decision, see findings)
 F-16, F-17, F-22 (interest semantics, write-off amount) and the float arithmetic (F-27) are open.
