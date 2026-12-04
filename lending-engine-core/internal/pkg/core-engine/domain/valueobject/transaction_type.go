@@ -12,6 +12,9 @@ const (
 	TransactionTypePenaltyAccrual     TransactionType = "PENALTY_ACCRUAL"
 	TransactionTypeFeeCharge          TransactionType = "FEE_CHARGE"
 	TransactionTypeOverpayment        TransactionType = "OVERPAYMENT"
+	// TransactionTypeOverpaymentAdvance is the part of a principal-reducing overpayment beyond the
+	// principal still owed. It is held as an advance (owed to the borrower).
+	TransactionTypeOverpaymentAdvance TransactionType = "OVERPAYMENT_ADVANCE"
 	TransactionTypeReversal           TransactionType = "REVERSAL"
 	TransactionTypeWriteOff           TransactionType = "WRITE_OFF"
 	// Write-off of interest that the ledger recognised and was not paid (DR bad debt, CR interest receivable).
@@ -31,6 +34,8 @@ var TransactionTypes = []TransactionType{
 	TransactionTypeInterestAccrual,
 	TransactionTypePenaltyAccrual,
 	TransactionTypeFeeCharge,
+	TransactionTypeOverpayment,
+	TransactionTypeOverpaymentAdvance,
 	TransactionTypeReversal,
 	TransactionTypeWriteOff,
 	TransactionTypeWriteOffInterest,

@@ -491,38 +491,56 @@ func (c *CreditAccount) UnwindAllocation(principal, interest, fee, penalty decim
 // ProcessOverpayment handles excess payment amounts. An empty or unknown handling mode is
 // treated as ADVANCE_PAYMENT so that money received is never silently dropped.
 func (c *CreditAccount) ProcessOverpayment(unallocated decimal.Money) error {
-	if !unallocated.IsPositive() {
-		return nil
-	}
-
-	if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
-		newPrincipal := decimal.ParseOrZero(c.EodBalancePrincipal).Sub(unallocated)
-
-		// Only floor at 0 if it's an installment/bullet loan.
-		// Revolving statement-based accounts (like VCC) can have negative principal (credit balances).
-		if newPrincipal.IsNegative() && c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
-			newPrincipal = decimal.Zero()
-		}
-		c.EodBalancePrincipal = decimal.Format(newPrincipal)
-	} else {
-		c.AdvancePaymentBalance = decimal.Format(decimal.ParseOrZero(c.AdvancePaymentBalance).Add(unallocated))
-	}
-	c.UpdatedAt = time.Now()
+	_, _ = c.processOverpayment(unallocated)
 	return nil
 }
 
-// ApplyOverpayment applies the unallocated part of a payment to the account and returns the
-// OVERPAYMENT ledger transaction that records it (nil when there is nothing to apply).
-// It is the single place where an overpayment changes balances.
-func (c *CreditAccount) ApplyOverpayment(unallocated decimal.Money, description string) (*entity.CreditTransaction, error) {
+// processOverpayment applies an overpayment and returns how much reduced principal and how much is
+// held as an advance. With PRINCIPAL_REDUCTION an installment or bullet loan can only reduce what is
+// still owed; the rest is held as an advance (owed to the borrower) instead of disappearing.
+// Revolving statement-based accounts (like VCC) may go to a negative principal (a credit balance).
+func (c *CreditAccount) processOverpayment(unallocated decimal.Money) (toPrincipal, toAdvance decimal.Money) {
+	toPrincipal, toAdvance = decimal.Zero(), decimal.Zero()
+	if !unallocated.IsPositive() {
+		return toPrincipal, toAdvance
+	}
+	if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+		toPrincipal = unallocated
+		if c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
+			toPrincipal = decimal.Min(unallocated, decimal.NonNegative(decimal.ParseOrZero(c.EodBalancePrincipal)))
+		}
+		toAdvance = unallocated.Sub(toPrincipal)
+	} else {
+		toAdvance = unallocated
+	}
+	c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Sub(toPrincipal))
+	c.AdvancePaymentBalance = decimal.Format(decimal.ParseOrZero(c.AdvancePaymentBalance).Add(toAdvance))
+	c.UpdatedAt = time.Now()
+	return toPrincipal, toAdvance
+}
+
+// ApplyOverpayment applies the unallocated part of a payment to the account and returns the ledger
+// transactions that record it (none when there is nothing to apply). OVERPAYMENT is the part handled
+// as the product says (principal reduction, or an advance under ADVANCE_PAYMENT);
+// OVERPAYMENT_ADVANCE is the excess of a principal reduction beyond the principal owed, held as an
+// advance. It is the single place where an overpayment changes balances.
+func (c *CreditAccount) ApplyOverpayment(unallocated decimal.Money, description string) ([]entity.CreditTransaction, error) {
 	unallocated = decimal.Round4(unallocated)
 	if !unallocated.IsPositive() {
 		return nil, nil
 	}
-	if err := c.ProcessOverpayment(unallocated); err != nil {
-		return nil, err
+	toPrincipal, toAdvance := c.processOverpayment(unallocated)
+	var txns []entity.CreditTransaction
+	if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+		if toPrincipal.IsPositive() {
+			txns = append(txns, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, decimal.Format(toPrincipal), c.CurrencyCode, description+" - Overpayment"))
+		}
+		if toAdvance.IsPositive() {
+			txns = append(txns, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpaymentAdvance, decimal.Format(toAdvance), c.CurrencyCode, description+" - Overpayment held as advance"))
+		}
+		return txns, nil
 	}
-	return entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, decimal.Format(unallocated), c.CurrencyCode, description+" - Overpayment"), nil
+	return append(txns, *entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, decimal.Format(toAdvance), c.CurrencyCode, description+" - Overpayment")), nil
 }
 
 // CheckForClosure checks if all schedules are paid and closes the account if so
@@ -1143,10 +1161,14 @@ func (c *CreditAccount) ReverseStatementPayment(statements []entity.BillingState
 // unwindOverpayments undoes the OVERPAYMENT transactions of a reversed payment.
 func (c *CreditAccount) unwindOverpayments(reversedTxns []entity.CreditTransaction) {
 	for _, txn := range reversedTxns {
+		amt := decimal.ParseOrZero(txn.Amount)
+		if txn.TransactionType == valueobject.TransactionTypeOverpaymentAdvance {
+			c.AdvancePaymentBalance = decimal.Format(decimal.NonNegative(decimal.ParseOrZero(c.AdvancePaymentBalance).Sub(amt)))
+			continue
+		}
 		if txn.TransactionType != valueobject.TransactionTypeOverpayment {
 			continue
 		}
-		amt := decimal.ParseOrZero(txn.Amount)
 		if c.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
 			c.EodBalancePrincipal = decimal.Format(decimal.ParseOrZero(c.EodBalancePrincipal).Add(amt))
 		} else {

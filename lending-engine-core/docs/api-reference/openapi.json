@@ -676,6 +676,7 @@
                             "PENALTY_ACCRUAL",
                             "FEE_CHARGE",
                             "OVERPAYMENT",
+                            "OVERPAYMENT_ADVANCE",
                             "REVERSAL",
                             "WRITE_OFF",
                             "WRITE_OFF_INTEREST",

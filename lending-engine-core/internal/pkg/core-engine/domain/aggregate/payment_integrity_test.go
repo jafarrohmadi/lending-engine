@@ -153,11 +153,15 @@ func TestProcessStatementPayment_DoesNotCreditOverpaymentItself(t *testing.T) {
 // F-07 + F-02: overpayment is recorded once, with a transaction, so reversal can undo it.
 func TestApplyOverpayment_CreditsOnceAndReturnsTransaction(t *testing.T) {
 	acc := statementAccountForPayment()
-	txn, err := acc.ApplyOverpayment(n(200), "pay")
+	txns, err := acc.ApplyOverpayment(n(200), "pay")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if txn == nil || txn.TransactionType != valueobject.TransactionTypeOverpayment || txn.Amount != "200.0000" {
+	if len(txns) != 1 {
+		t.Fatalf("expected one overpayment txn, got %+v", txns)
+	}
+	txn := &txns[0]
+	if txn.TransactionType != valueobject.TransactionTypeOverpayment || txn.Amount != "200.0000" {
 		t.Fatalf("unexpected overpayment txn: %+v", txn)
 	}
 	if acc.AdvancePaymentBalance != "200.0000" {
@@ -173,8 +177,8 @@ func TestApplyOverpayment_CreditsOnceAndReturnsTransaction(t *testing.T) {
 
 func TestApplyOverpayment_NothingToApply(t *testing.T) {
 	acc := installmentAccountForPayment()
-	txn, err := acc.ApplyOverpayment(n(0), "pay")
-	if err != nil || txn != nil {
-		t.Fatalf("expected no txn and no error, got %+v %v", txn, err)
+	txns, err := acc.ApplyOverpayment(n(0), "pay")
+	if err != nil || len(txns) != 0 {
+		t.Fatalf("expected no txn and no error, got %+v %v", txns, err)
 	}
 }

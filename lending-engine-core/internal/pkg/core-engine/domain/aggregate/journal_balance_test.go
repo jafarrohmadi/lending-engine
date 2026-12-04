@@ -42,6 +42,7 @@ func TestJournalBuilders_AlwaysBalanced(t *testing.T) {
 		valueobject.TransactionTypeWriteOff,
 		valueobject.TransactionTypeWriteOffInterest,
 		valueobject.TransactionTypeOverpayment,
+		valueobject.TransactionTypeOverpaymentAdvance,
 	}
 	notPosted := []valueobject.TransactionType{
 		valueobject.TransactionTypePenaltyAccrual,

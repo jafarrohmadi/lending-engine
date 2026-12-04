@@ -49,6 +49,11 @@ func journalAccountsFor(account *CreditAccount, txn *entity.CreditTransaction) (
 			creditAccountCode = account.GLAdvancePaymentCode
 		}
 
+	case valueobject.TransactionTypeOverpaymentAdvance:
+		// The excess of a principal reduction beyond the principal owed: held for the borrower.
+		debitAccountCode = account.GLCashAccountCode
+		creditAccountCode = account.GLAdvancePaymentCode
+
 	case valueobject.TransactionTypeWriteOff:
 		debitAccountCode = account.GLBadDebtExpenseCode
 		creditAccountCode = account.GLPrincipalPortfolioCode

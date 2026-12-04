@@ -103,13 +103,11 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 			return fmt.Errorf("failed to create payment record: %w", err)
 		}
 
-		overpaymentTxn, err := account.ApplyOverpayment(remaining, "Repayment "+cmd.ExternalReference)
+		overpaymentTxns, err := account.ApplyOverpayment(remaining, "Repayment "+cmd.ExternalReference)
 		if err != nil {
 			return err
 		}
-		if overpaymentTxn != nil {
-			transactions = append(transactions, *overpaymentTxn)
-		}
+		transactions = append(transactions, overpaymentTxns...)
 
 		for _, txn := range transactions {
 			t := txn
@@ -136,9 +134,11 @@ func (u *recordPaymentUsecaseImpl) Execute(ctx context.Context, accountID string
 		penaltyApplied := sumOf(totals, valueobject.TransactionTypeRepaymentPenalty)
 		feeApplied := sumOf(totals, valueobject.TransactionTypeRepaymentFee)
 
+		// Only the part of an overpayment that reduced principal goes back to the funders; an excess
+		// held as an advance (OVERPAYMENT_ADVANCE) is not principal.
 		totalPrincipalRepaid := principalApplied
-		if account.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) && remaining.IsPositive() {
-			totalPrincipalRepaid = totalPrincipalRepaid.Add(remaining)
+		if account.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+			totalPrincipalRepaid = totalPrincipalRepaid.Add(sumOf(totals, valueobject.TransactionTypeOverpayment))
 		}
 
 		if err := WireRepaymentFunding(ctx, uow, account, totalPrincipalRepaid); err != nil {

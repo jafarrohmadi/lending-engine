@@ -261,7 +261,7 @@ components:
         drawdown_id: { type: string, format: uuid, nullable: true }
         schedule_id: { type: string, format: uuid, nullable: true }
         statement_id: { type: string, format: uuid, nullable: true }
-        transaction_type: { type: string, enum: [DISBURSEMENT, REPAYMENT_PRINCIPAL, REPAYMENT_INTEREST, REPAYMENT_PENALTY, REPAYMENT_FEE, INTEREST_ACCRUAL, PENALTY_ACCRUAL, FEE_CHARGE, OVERPAYMENT, REVERSAL, WRITE_OFF, WRITE_OFF_INTEREST, WRITE_OFF_PENALTY, WRITE_OFF_FEE] }
+        transaction_type: { type: string, enum: [DISBURSEMENT, REPAYMENT_PRINCIPAL, REPAYMENT_INTEREST, REPAYMENT_PENALTY, REPAYMENT_FEE, INTEREST_ACCRUAL, PENALTY_ACCRUAL, FEE_CHARGE, OVERPAYMENT, OVERPAYMENT_ADVANCE, REVERSAL, WRITE_OFF, WRITE_OFF_INTEREST, WRITE_OFF_PENALTY, WRITE_OFF_FEE] }
         entry_type: { type: string, enum: [DEBIT, CREDIT] }
         currency_code: { type: string }
         amount: { type: string, description: "DECIMAL(20,4)" }

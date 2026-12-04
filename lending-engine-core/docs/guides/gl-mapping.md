@@ -48,6 +48,7 @@ The lending engine automatically triggers double-entry postings when key lifecyc
 | **Write-Off of interest** (`WRITE_OFF_INTEREST`) | `gl_bad_debt_expense_code` (Expense ⬆️) | `gl_interest_receivable_code` (Asset ⬇️) | Writing off interest that was recognised and not paid |
 | **Overpayment held as advance** (`OVERPAYMENT`, `ADVANCE_PAYMENT`) | `gl_cash_account_code` (Asset ⬆) | `gl_advance_payment_code` (Liability ⬆) | Cash received beyond what was due, owed back to the borrower |
 | **Overpayment applied to principal** (`OVERPAYMENT`, `PRINCIPAL_REDUCTION`) | `gl_cash_account_code` (Asset ⬆) | `gl_principal_portfolio_code` (Asset ⬇) | Cash received beyond what was due, used to reduce principal |
+| **Overpayment beyond the principal owed** (`OVERPAYMENT_ADVANCE`, `PRINCIPAL_REDUCTION`) | `gl_cash_account_code` (Asset ⬆) | `gl_advance_payment_code` (Liability ⬆) | The part of a principal reduction larger than the principal still owed, held for the borrower |
 | **Payment Reversal** | `gl_principal_portfolio_code` (Asset ⬆️) / `gl_interest_receivable_code` (Asset ⬆️) | `gl_cash_account_code` (Asset ⬇️) | Reversing a payment and restoring outstanding receivables |
 
 ### Recognition basis (owner decision, 2026-12-04)
