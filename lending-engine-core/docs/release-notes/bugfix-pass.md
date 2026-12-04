@@ -57,5 +57,10 @@ Each item names the finding id used in `.kiro/specs/security-fixes/findings.md` 
 - **F-46** The login rate limiter drops idle clients instead of keeping every IP until restart.
 - **F-49** The demo apps no longer contain the OPS password; they ask for it and keep it only in memory.
 - **F-50** The UI simulator computes rate products exactly (BigInt, half-up); percent-to-fraction conversion is exact.
+- **F-51** With `PRINCIPAL_REDUCTION`, an overpayment larger than the principal still owed lost the excess (balance clamped to 0, while the journal credited it all to the portfolio). The excess is now held as an advance: new transaction type `OVERPAYMENT_ADVANCE`, Dr cash / Cr `gl_advance_payment_code`, undone on reversal.
+- **F-52** EOD for a business day earlier than one already processed (a delayed or replayed queue message) is skipped; it used to set days past due back. Same-day reruns were already idempotent.
+- **F-53** The EOD consumer rejects messages without `account_id` or `eod_date` and dead-letters failures to `eod.process.dlq` with an `x-failure-reason` header.
+- Journal entries are validated in Go before they are written (balanced, sides, amounts, GL codes); the database check stays.
+- New tests reconcile the ledger with account totals through full installment, bullet and card lifecycles, including reversals.
 ## Licence
 The whole repository, including `lending-engine-core`, is MIT (owner decision 2026-12-04). The core README no longer mentions BUSL 1.1.
