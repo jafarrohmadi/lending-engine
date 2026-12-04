@@ -43,6 +43,9 @@ type AuthHandler struct {
 	log      logger.ILogger
 	mu       sync.Mutex
 	attempts map[string][]time.Time
+	// lastPrune is when idle login buckets were last dropped; now is the clock (nil means time.Now).
+	lastPrune time.Time
+	now       func() time.Time
 }
 
 // NewAuthHandler fails, and so stops the application from starting, when production would seed
@@ -193,10 +196,24 @@ func isTrustedProxy(host string) bool {
 func (h *AuthHandler) allowLoginAttempt(r *http.Request) bool {
 	ip := clientIP(r)
 	now := time.Now()
+	if h.now != nil {
+		now = h.now()
+	}
 	cutoff := now.Add(-1 * time.Minute)
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
+
+	// Once a minute, drop the buckets of clients with no attempt inside the window, so the map
+	// does not keep every address that ever tried to log in.
+	if now.Sub(h.lastPrune) >= time.Minute {
+		for key, times := range h.attempts {
+			if len(times) == 0 || !times[len(times)-1].After(cutoff) {
+				delete(h.attempts, key)
+			}
+		}
+		h.lastPrune = now
+	}
 
 	var recent []time.Time
 	for _, t := range h.attempts[ip] {
