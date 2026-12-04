@@ -101,6 +101,7 @@ func ToCreateProductCommand(req *request.CreateProductRequest) *moduleCmd.Create
 		GLPenaltyIncomeCode:           req.GLPenaltyIncomeCode,
 		GLFeeIncomeCode:               req.GLFeeIncomeCode,
 		GLBadDebtExpenseCode:          req.GLBadDebtExpenseCode,
+		GLAdvancePaymentCode:          req.GLAdvancePaymentCode,
 	}
 }
 

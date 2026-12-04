@@ -187,6 +187,38 @@ func TestBuildJournalEntryIfNeeded(t *testing.T) {
 		}
 	})
 
+	// Overpayment: the cash came in, so it is posted. Held as an advance it is owed back to the
+	// borrower (liability); applied to principal it reduces the portfolio.
+	t.Run("Overpayment held as advance", func(t *testing.T) {
+		acc := *account
+		acc.OverpaymentHandling = "ADVANCE_PAYMENT"
+		acc.GLAdvancePaymentCode = "2100"
+		txn := entity.BuildCreditTransaction("comp-456", "acc-123", valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, "75.0000", "IDR", "Test")
+		entry := BuildJournalEntryIfNeeded(&acc, txn)
+		if entry == nil || entry.Lines[0].GLAccountCode != "1000" || entry.Lines[1].GLAccountCode != "2100" {
+			t.Fatalf("expected Dr cash 1000 / Cr advances 2100, got %+v", entry)
+		}
+	})
+
+	t.Run("Overpayment held as advance without an advance GL code is not posted", func(t *testing.T) {
+		acc := *account
+		acc.OverpaymentHandling = "ADVANCE_PAYMENT"
+		txn := entity.BuildCreditTransaction("comp-456", "acc-123", valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, "75.0000", "IDR", "Test")
+		if entry := BuildJournalEntryIfNeeded(&acc, txn); entry != nil {
+			t.Fatalf("expected nil entry, got %+v", entry)
+		}
+	})
+
+	t.Run("Overpayment applied to principal", func(t *testing.T) {
+		acc := *account
+		acc.OverpaymentHandling = "PRINCIPAL_REDUCTION"
+		txn := entity.BuildCreditTransaction("comp-456", "acc-123", valueobject.EntryTypeCredit, valueobject.TransactionTypeOverpayment, "75.0000", "IDR", "Test")
+		entry := BuildJournalEntryIfNeeded(&acc, txn)
+		if entry == nil || entry.Lines[0].GLAccountCode != "1000" || entry.Lines[1].GLAccountCode != "1010" {
+			t.Fatalf("expected Dr cash 1000 / Cr portfolio 1010, got %+v", entry)
+		}
+	})
+
 	t.Run("Empty GL Code returns nil", func(t *testing.T) {
 		emptyGLAcc := *account
 		emptyGLAcc.GLPrincipalPortfolioCode = ""

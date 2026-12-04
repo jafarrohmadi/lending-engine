@@ -83,6 +83,7 @@ func (u *createProductUsecaseImpl) Execute(ctx context.Context, cmd command.Crea
 	product.GLPenaltyIncomeCode = cmd.GLPenaltyIncomeCode
 	product.GLFeeIncomeCode = cmd.GLFeeIncomeCode
 	product.GLBadDebtExpenseCode = cmd.GLBadDebtExpenseCode
+	product.GLAdvancePaymentCode = cmd.GLAdvancePaymentCode
 
 	// Set DaysInYear string directly, default to 365 if empty
 	if cmd.DaysInYear != "" {

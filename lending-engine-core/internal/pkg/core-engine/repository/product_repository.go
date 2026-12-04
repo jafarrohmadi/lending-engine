@@ -45,6 +45,7 @@ func (r *productRepositoryImpl) GetByID(ctx context.Context, id string) (*aggreg
 		COALESCE(gl_penalty_income_code, '') AS gl_penalty_income_code, 
 		COALESCE(gl_fee_income_code, '') AS gl_fee_income_code, 
 		COALESCE(gl_bad_debt_expense_code, '') AS gl_bad_debt_expense_code, 
+		gl_advance_payment_code,
 		created_at, updated_at
 	FROM credit_products WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var product aggregate.CreditProduct

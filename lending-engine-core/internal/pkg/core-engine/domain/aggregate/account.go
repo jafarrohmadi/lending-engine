@@ -137,6 +137,7 @@ type CreditAccount struct {
 	GLPenaltyIncomeCode           string `db:"gl_penalty_income_code" json:"gl_penalty_income_code"`
 	GLFeeIncomeCode               string `db:"gl_fee_income_code" json:"gl_fee_income_code"`
 	GLBadDebtExpenseCode          string `db:"gl_bad_debt_expense_code" json:"gl_bad_debt_expense_code"`
+	GLAdvancePaymentCode          string `db:"gl_advance_payment_code" json:"gl_advance_payment_code"`
 
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
@@ -181,6 +182,7 @@ type BuildCreditAccountParams struct {
 	GLPenaltyIncomeCode           string
 	GLFeeIncomeCode               string
 	GLBadDebtExpenseCode          string
+	GLAdvancePaymentCode          string
 	Metadata                      map[string]interface{}
 }
 
@@ -241,6 +243,7 @@ func BuildCreditAccount(params BuildCreditAccountParams) *CreditAccount {
 		GLPenaltyIncomeCode:           params.GLPenaltyIncomeCode,
 		GLFeeIncomeCode:               params.GLFeeIncomeCode,
 		GLBadDebtExpenseCode:          params.GLBadDebtExpenseCode,
+		GLAdvancePaymentCode:          params.GLAdvancePaymentCode,
 
 		Metadata:  metaBytes,
 		CreatedAt: time.Now(),

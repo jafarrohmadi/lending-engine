@@ -56,6 +56,7 @@ erDiagram
         string gl_penalty_income_code
         string gl_fee_income_code
         string gl_bad_debt_expense_code
+        string gl_advance_payment_code
         timestamp created_at
         timestamp updated_at
     }
@@ -121,6 +122,7 @@ erDiagram
         string gl_penalty_income_code
         string gl_fee_income_code
         string gl_bad_debt_expense_code
+        string gl_advance_payment_code
     }
 
     installment_schedules {

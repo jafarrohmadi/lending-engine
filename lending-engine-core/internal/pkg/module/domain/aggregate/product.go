@@ -48,6 +48,7 @@ type CreditProduct struct {
 	GLPenaltyIncomeCode           string                             `db:"gl_penalty_income_code" json:"gl_penalty_income_code"`
 	GLFeeIncomeCode               string                             `db:"gl_fee_income_code" json:"gl_fee_income_code"`
 	GLBadDebtExpenseCode          string                             `db:"gl_bad_debt_expense_code" json:"gl_bad_debt_expense_code"`
+	GLAdvancePaymentCode          string                             `db:"gl_advance_payment_code" json:"gl_advance_payment_code"`
 	CreatedAt                     time.Time                          `db:"created_at" json:"created_at"`
 	UpdatedAt                     time.Time                          `db:"updated_at" json:"updated_at"`
 }

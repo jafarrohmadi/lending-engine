@@ -24,9 +24,11 @@ func TestJournalBuilders_AlwaysBalanced(t *testing.T) {
 		GLBadDebtExpenseCode:     "5000",
 		GLPenaltyIncomeCode:      "4020",
 		GLFeeIncomeCode:          "4010",
+		GLAdvancePaymentCode:     "2100",
 		RestructureFeeHandling:   "CAPITALIZE",
+		OverpaymentHandling:      "ADVANCE_PAYMENT",
 	}
-	// Types the GL mapping posts. PENALTY_ACCRUAL, OVERPAYMENT, WRITE_OFF_PENALTY and WRITE_OFF_FEE
+	// Types the GL mapping posts. PENALTY_ACCRUAL, WRITE_OFF_PENALTY and WRITE_OFF_FEE
 	// are not posted (cash basis); they must stay unposted rather than produce a one-sided entry.
 	posted := []valueobject.TransactionType{
 		valueobject.TransactionTypeDisbursement,
@@ -39,10 +41,10 @@ func TestJournalBuilders_AlwaysBalanced(t *testing.T) {
 		valueobject.TransactionTypeReversal,
 		valueobject.TransactionTypeWriteOff,
 		valueobject.TransactionTypeWriteOffInterest,
+		valueobject.TransactionTypeOverpayment,
 	}
 	notPosted := []valueobject.TransactionType{
 		valueobject.TransactionTypePenaltyAccrual,
-		valueobject.TransactionTypeOverpayment,
 		valueobject.TransactionTypeWriteOffPenalty,
 		valueobject.TransactionTypeWriteOffFee,
 	}

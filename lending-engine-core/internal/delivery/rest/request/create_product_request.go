@@ -40,4 +40,5 @@ type CreateProductRequest struct {
 	GLPenaltyIncomeCode           string `json:"gl_penalty_income_code"`
 	GLFeeIncomeCode               string `json:"gl_fee_income_code"`
 	GLBadDebtExpenseCode          string `json:"gl_bad_debt_expense_code"`
+	GLAdvancePaymentCode          string `json:"gl_advance_payment_code"`
 }

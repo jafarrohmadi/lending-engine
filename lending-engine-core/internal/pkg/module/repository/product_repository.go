@@ -32,7 +32,7 @@ func (r *productRepositoryImpl) Create(ctx context.Context, product *aggregate.C
 		penalty_booking_type, enable_interest_penalty_cap, interest_penalty_cap_percentage,
 		arrears_tolerance_period, default_dpd_threshold, statement_due_days, enable_journal_entries, is_simulation, gl_cash_account_code,
 		gl_principal_portfolio_code, gl_interest_receivable_code, gl_interest_income_code,
-		gl_penalty_income_code, gl_fee_income_code, gl_bad_debt_expense_code, created_at, updated_at
+		gl_penalty_income_code, gl_fee_income_code, gl_bad_debt_expense_code, gl_advance_payment_code, created_at, updated_at
 	) VALUES (
 		:id, :company_id, :name, :repayment_structure, :currency_code, :min_loan_amount, :max_loan_amount,
 		:min_tenor, :max_tenor, :max_restructure_count, :interest_rate, :interest_type, :days_in_year,
@@ -42,7 +42,7 @@ func (r *productRepositoryImpl) Create(ctx context.Context, product *aggregate.C
 		:penalty_booking_type, :enable_interest_penalty_cap, :interest_penalty_cap_percentage,
 		:arrears_tolerance_period, :default_dpd_threshold, :statement_due_days, :enable_journal_entries, :is_simulation, :gl_cash_account_code,
 		:gl_principal_portfolio_code, :gl_interest_receivable_code, :gl_interest_income_code,
-		:gl_penalty_income_code, :gl_fee_income_code, :gl_bad_debt_expense_code, :created_at, :updated_at
+		:gl_penalty_income_code, :gl_fee_income_code, :gl_bad_debt_expense_code, :gl_advance_payment_code, :created_at, :updated_at
 	)`
 	_, err := sqlx.NamedExecContext(ctx, r.ext, query, product)
 	return err
@@ -73,6 +73,7 @@ func (r *productRepositoryImpl) GetByID(ctx context.Context, id string) (*aggreg
 		COALESCE(gl_penalty_income_code, '') AS gl_penalty_income_code, 
 		COALESCE(gl_fee_income_code, '') AS gl_fee_income_code, 
 		COALESCE(gl_bad_debt_expense_code, '') AS gl_bad_debt_expense_code, 
+		gl_advance_payment_code,
 		created_at, updated_at
 	FROM credit_products WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var product aggregate.CreditProduct
@@ -103,6 +104,7 @@ func (r *productRepositoryImpl) ListByCompanyID(ctx context.Context, companyID s
 		COALESCE(gl_penalty_income_code, '') AS gl_penalty_income_code, 
 		COALESCE(gl_fee_income_code, '') AS gl_fee_income_code, 
 		COALESCE(gl_bad_debt_expense_code, '') AS gl_bad_debt_expense_code, 
+		gl_advance_payment_code,
 		created_at, updated_at
 	FROM credit_products WHERE company_id = $1`
 	var products []aggregate.CreditProduct

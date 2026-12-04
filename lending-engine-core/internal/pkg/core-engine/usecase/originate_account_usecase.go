@@ -76,6 +76,7 @@ func (u *originateAccountUsecaseImpl) Execute(ctx context.Context, cmd command.O
 			GLPenaltyIncomeCode:           product.GLPenaltyIncomeCode,
 			GLFeeIncomeCode:               product.GLFeeIncomeCode,
 			GLBadDebtExpenseCode:          product.GLBadDebtExpenseCode,
+			GLAdvancePaymentCode:          product.GLAdvancePaymentCode,
 			Metadata:                      cmd.Metadata,
 		})
 

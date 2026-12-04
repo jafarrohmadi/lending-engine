@@ -40,4 +40,5 @@ type CreateProductCommand struct {
 	GLPenaltyIncomeCode           string
 	GLFeeIncomeCode               string
 	GLBadDebtExpenseCode          string
+	GLAdvancePaymentCode          string
 }

@@ -28,6 +28,7 @@ The following configuration parameters control GL behavior:
 | `gl_penalty_income_code` | `string` | Tenant/Product | Revenue account representing late fees and penalty charges collected. |
 | `gl_fee_income_code` | `string` | Tenant/Product | Revenue account representing administrative and processing fees collected. |
 | `gl_bad_debt_expense_code` | `string` | Tenant/Product | Expense account representing losses from written-off or defaulted loans. |
+| `gl_advance_payment_code` | `string` | Tenant/Product | Liability account for overpayments held as an advance (`overpayment_handling: ADVANCE_PAYMENT`). Empty means those overpayments are not posted. |
 
 ---
 
@@ -45,6 +46,8 @@ The lending engine automatically triggers double-entry postings when key lifecyc
 | **Payment Fee** | `gl_cash_account_code` (Asset ⬆️) | `gl_fee_income_code` (Revenue ⬆️) | Receiving cash to satisfy flat processing or late fees |
 | **Write-Off (Bad Debt)** (`WRITE_OFF`) | `gl_bad_debt_expense_code` (Expense ⬆️) | `gl_principal_portfolio_code` (Asset ⬇️) | Writing off the outstanding principal |
 | **Write-Off of interest** (`WRITE_OFF_INTEREST`) | `gl_bad_debt_expense_code` (Expense ⬆️) | `gl_interest_receivable_code` (Asset ⬇️) | Writing off interest that was recognised and not paid |
+| **Overpayment held as advance** (`OVERPAYMENT`, `ADVANCE_PAYMENT`) | `gl_cash_account_code` (Asset ⬆) | `gl_advance_payment_code` (Liability ⬆) | Cash received beyond what was due, owed back to the borrower |
+| **Overpayment applied to principal** (`OVERPAYMENT`, `PRINCIPAL_REDUCTION`) | `gl_cash_account_code` (Asset ⬆) | `gl_principal_portfolio_code` (Asset ⬇) | Cash received beyond what was due, used to reduce principal |
 | **Payment Reversal** | `gl_principal_portfolio_code` (Asset ⬆️) / `gl_interest_receivable_code` (Asset ⬆️) | `gl_cash_account_code` (Asset ⬇️) | Reversing a payment and restoring outstanding receivables |
 
 ### Recognition basis (owner decision, 2026-12-04)

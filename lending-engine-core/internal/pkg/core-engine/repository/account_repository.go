@@ -37,7 +37,7 @@ func (r *accountRepositoryImpl) Create(ctx context.Context, account *aggregate.C
 		interest_penalty_cap_percentage, minimum_payment_percentage, arrears_tolerance_period, default_dpd_threshold, statement_due_days, enable_journal_entries,
 		account_direction, penalty_booking_type,
 		gl_cash_account_code, gl_principal_portfolio_code, gl_interest_receivable_code,
-		gl_interest_income_code, gl_penalty_income_code, gl_fee_income_code, gl_bad_debt_expense_code,
+		gl_interest_income_code, gl_penalty_income_code, gl_fee_income_code, gl_bad_debt_expense_code, gl_advance_payment_code,
 		created_at, updated_at
 	) VALUES (
 		:id, :company_id, :product_version_id, :user_id, :state, :currency_code, :credit_limit, :original_principal,
@@ -51,7 +51,7 @@ func (r *accountRepositoryImpl) Create(ctx context.Context, account *aggregate.C
 		:interest_penalty_cap_percentage, :minimum_payment_percentage, :arrears_tolerance_period, :default_dpd_threshold, :statement_due_days, :enable_journal_entries,
 		:account_direction, :penalty_booking_type,
 		:gl_cash_account_code, :gl_principal_portfolio_code, :gl_interest_receivable_code,
-		:gl_interest_income_code, :gl_penalty_income_code, :gl_fee_income_code, :gl_bad_debt_expense_code,
+		:gl_interest_income_code, :gl_penalty_income_code, :gl_fee_income_code, :gl_bad_debt_expense_code, :gl_advance_payment_code,
 		:created_at, :updated_at
 	)`
 	_, err := sqlx.NamedExecContext(ctx, r.ext, query, account)

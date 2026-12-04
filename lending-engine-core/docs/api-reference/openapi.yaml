@@ -68,6 +68,7 @@ components:
         gl_penalty_income_code: { type: string }
         gl_fee_income_code: { type: string }
         gl_bad_debt_expense_code: { type: string }
+        gl_advance_payment_code: { type: string }
         
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         created_at: { type: string, format: date-time }
@@ -147,6 +148,7 @@ components:
         gl_penalty_income_code: { type: string }
         gl_fee_income_code: { type: string }
         gl_bad_debt_expense_code: { type: string }
+        gl_advance_payment_code: { type: string }
         
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }

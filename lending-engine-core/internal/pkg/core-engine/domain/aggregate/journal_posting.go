@@ -39,6 +39,16 @@ func journalAccountsFor(account *CreditAccount, txn *entity.CreditTransaction) (
 		debitAccountCode = account.GLCashAccountCode
 		creditAccountCode = account.GLFeeIncomeCode
 
+	case valueobject.TransactionTypeOverpayment:
+		// The cash came in. Applied to principal it reduces the portfolio; held as an advance it is
+		// owed back to the borrower until used, so it is a liability.
+		debitAccountCode = account.GLCashAccountCode
+		if account.OverpaymentHandling == string(valueobject.OverpaymentPrincipalReduction) {
+			creditAccountCode = account.GLPrincipalPortfolioCode
+		} else {
+			creditAccountCode = account.GLAdvancePaymentCode
+		}
+
 	case valueobject.TransactionTypeWriteOff:
 		debitAccountCode = account.GLBadDebtExpenseCode
 		creditAccountCode = account.GLPrincipalPortfolioCode

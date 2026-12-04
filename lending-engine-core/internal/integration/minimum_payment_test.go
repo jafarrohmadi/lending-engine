@@ -32,3 +32,24 @@ func TestAccount_StoresMinimumPaymentPercentage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "0.1000", got.MinimumPaymentPercentage)
 }
+
+// Overpayment journal: the advance-payment GL code is stored on the product and the account
+// (migration 000013).
+func TestGLAdvancePaymentCode_IsStored(t *testing.T) {
+	db := newTestDB(t)
+	productID := seedCompanyAndProduct(t, db, "co-a")
+	ctx := asCompany("co-a")
+	_, err := db.Exec(`UPDATE credit_products SET gl_advance_payment_code = '2100' WHERE id = $1`, productID)
+	require.NoError(t, err)
+	product, err := repository.NewProductRepository(db).GetByID(ctx, productID)
+	require.NoError(t, err)
+	require.Equal(t, "2100", product.GLAdvancePaymentCode)
+
+	repo := repository.NewAccountRepository(db)
+	acc := newAccount("co-a", productID)
+	acc.GLAdvancePaymentCode = product.GLAdvancePaymentCode
+	require.NoError(t, repo.Create(ctx, acc))
+	got, err := repo.GetByID(ctx, acc.ID)
+	require.NoError(t, err)
+	require.Equal(t, "2100", got.GLAdvancePaymentCode)
+}
