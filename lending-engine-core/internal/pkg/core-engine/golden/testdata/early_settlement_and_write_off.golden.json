@@ -1,0 +1,24 @@
+{
+  "quote": {
+    "fees": "0.0000",
+    "interest": "9771.9583",
+    "penalties": "0.0000",
+    "principal": "1074000.0000",
+    "total": "1083771.9583",
+    "waiver": "51613.8904"
+  },
+  "write_off": [
+    {
+      "type": "WRITE_OFF",
+      "amount": "1133671.2329"
+    },
+    {
+      "type": "WRITE_OFF_INTEREST",
+      "amount": "51329.2671"
+    },
+    {
+      "type": "WRITE_OFF_PENALTY",
+      "amount": "4321.1234"
+    }
+  ]
+}

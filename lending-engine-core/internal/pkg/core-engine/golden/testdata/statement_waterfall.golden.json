@@ -1,0 +1,57 @@
+{
+  "Remaining": "0.0000",
+  "Transactions": [
+    {
+      "type": "REPAYMENT_INTEREST",
+      "amount": "6000.0000"
+    },
+    {
+      "type": "REPAYMENT_PRINCIPAL",
+      "amount": "300000.0000"
+    },
+    {
+      "type": "REPAYMENT_PENALTY",
+      "amount": "1500.5000"
+    },
+    {
+      "type": "REPAYMENT_FEE",
+      "amount": "5000.0000"
+    },
+    {
+      "type": "REPAYMENT_INTEREST",
+      "amount": "10000.0000"
+    },
+    {
+      "type": "REPAYMENT_PRINCIPAL",
+      "amount": "377499.7500"
+    }
+  ],
+  "Statements": [
+    {
+      "ID": "st-2",
+      "Principal": "0.0000",
+      "Interest": "0.0000",
+      "Fee": "0.0000",
+      "Penalty": "0.0000",
+      "PaidPrincipal": "300000.0000",
+      "PaidInterest": "6000.0000",
+      "PaidFee": "0.0000",
+      "PaidPenalty": "0.0000",
+      "State": "PAID"
+    },
+    {
+      "ID": "st-1",
+      "Principal": "122500.2500",
+      "Interest": "0.0000",
+      "Fee": "0.0000",
+      "Penalty": "0.0000",
+      "PaidPrincipal": "377499.7500",
+      "PaidInterest": "10000.0000",
+      "PaidFee": "5000.0000",
+      "PaidPenalty": "1500.5000",
+      "State": "PARTIALLY_PAID"
+    }
+  ],
+  "Balance": "122500.2500",
+  "Advance": "0.0000"
+}

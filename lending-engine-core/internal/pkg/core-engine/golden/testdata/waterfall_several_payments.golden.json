@@ -1,0 +1,78 @@
+{
+  "remaining": "0.0000",
+  "transactions": [
+    {
+      "type": "REPAYMENT_INTEREST",
+      "amount": "0.0001",
+      "on_installment": 1
+    },
+    {
+      "type": "REPAYMENT_INTEREST",
+      "amount": "23999.9999",
+      "on_installment": 1
+    },
+    {
+      "type": "REPAYMENT_PRINCIPAL",
+      "amount": "309333.3334",
+      "on_installment": 1
+    },
+    {
+      "type": "REPAYMENT_PRINCIPAL",
+      "amount": "0.3333",
+      "on_installment": 1
+    },
+    {
+      "type": "REPAYMENT_PRINCIPAL",
+      "amount": "82771.9404",
+      "on_installment": 1
+    },
+    {
+      "type": "REPAYMENT_INTEREST",
+      "amount": "16157.8879",
+      "on_installment": 2
+    },
+    {
+      "type": "REPAYMENT_PRINCIPAL",
+      "amount": "1070.1617",
+      "on_installment": 2
+    }
+  ],
+  "schedules": [
+    {
+      "DuePrincipal": "0.0000",
+      "DueInterest": "0.0000",
+      "DueFee": "0.0000",
+      "DuePenalty": "0.0000",
+      "PaidPrincipal": "392105.6071",
+      "PaidInterest": "24000.0000",
+      "PaidFee": "0.0000",
+      "PaidPenalty": "0.0000",
+      "State": "PAID"
+    },
+    {
+      "DuePrincipal": "398877.5576",
+      "DueInterest": "0.0000",
+      "DueFee": "0.0000",
+      "DuePenalty": "0.0000",
+      "PaidPrincipal": "1070.1617",
+      "PaidInterest": "16157.8879",
+      "PaidFee": "0.0000",
+      "PaidPenalty": "0.0000",
+      "State": "PENDING"
+    },
+    {
+      "DuePrincipal": "407946.6736",
+      "DueInterest": "8158.9335",
+      "DueFee": "0.0000",
+      "DuePenalty": "0.0000",
+      "PaidPrincipal": "0.0000",
+      "PaidInterest": "0.0000",
+      "PaidFee": "0.0000",
+      "PaidPenalty": "0.0000",
+      "State": "PENDING"
+    }
+  ],
+  "account_state": "ACTIVE",
+  "eod_balance_principal": "806824.2312",
+  "advance_payment_balance": "0.0000"
+}

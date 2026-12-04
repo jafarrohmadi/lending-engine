@@ -1,0 +1,151 @@
+[
+  {
+    "day": "2026-02-01",
+    "interest_recognised": "821.9178",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "821.9178",
+      "0.0000"
+    ],
+    "state": "ACTIVE"
+  },
+  {
+    "day": "2026-02-04",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "3287.6712",
+      "0.0000"
+    ],
+    "state": "ACTIVE"
+  },
+  {
+    "day": "2026-02-07",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "5753.4246",
+      "0.0000"
+    ],
+    "state": "ACTIVE"
+  },
+  {
+    "day": "2026-02-10",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "8219.1780",
+      "0.0000"
+    ],
+    "state": "ACTIVE"
+  },
+  {
+    "day": "2026-02-13",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "10684.9314",
+      "0.0000"
+    ],
+    "state": "ACTIVE"
+  },
+  {
+    "day": "2026-02-16",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "13150.6848",
+      "2000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-02-19",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "15616.4382",
+      "4000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-02-22",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "18082.1916",
+      "6000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-02-25",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "20547.9450",
+      "8000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-02-28",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "23013.6984",
+      "10000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-03-03",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "25479.4518",
+      "12000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-03-06",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "27945.2052",
+      "14000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-03-09",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "30410.9586",
+      "16000.0000"
+    ],
+    "state": "IN_ARREARS"
+  },
+  {
+    "day": "2026-03-12",
+    "penalty_accrued": "2000.0000",
+    "interest_recognised": "2465.7534",
+    "due_principal_interest_penalty": [
+      "1000000.0000",
+      "32876.7120",
+      "18000.0000"
+    ],
+    "state": "IN_ARREARS"
+  }
+]
