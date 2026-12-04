@@ -83,74 +83,72 @@ Being explicit about scope matters in financial software:
 
 ## Quick Start
 
+The stack is PostgreSQL 16, RabbitMQ 3.13, the Go core and the web console, run with Docker Compose from the repository root.
+
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/lending-engine-core.git
+git clone https://github.com/yourusername/lending-engine.git   # use your own clone URL
+cd lending-engine
+
+# Compose reads these from the environment. Pick any password.
+export POSTGRES_PASSWORD='change-me' DB_PASSWORD='change-me' PGPASSWORD='change-me'
+export RABBITMQ_URL='amqp://guest:guest@rabbitmq:5672/'
+
+docker compose up -d --build        # migrations in database/migrations run on start
+./scripts/smoke-test.sh             # health, auth, RBAC and read endpoints
+```
+
+The console and API proxy are on `http://localhost:5175`, the core on `http://localhost:8080`.
+If port 8080 or 5432 is taken, set `CORE_PORT` / `DB_PORT` before `docker compose up`.
+
+To run the core on your machine instead (database and RabbitMQ from compose):
+
+```bash
 cd lending-engine-core
-
-# Copy environment config
-cp .env.example .env
-
-# Run database migrations
-migrate -path migrations -database "mysql://user:password@tcp(localhost:3306)/crediq" up
-
-# Start the server
-go run cmd/server/main.go
+AUTH_REQUIRED=false go run ./cmd/http      # settings come from .env.yaml and environment variables
 ```
 
-**Create your first credit account in under 5 minutes:**
+Authentication is **on by default**. `AUTH_REQUIRED=false` switches it off for local work and is ignored when `APP_ENV=production`.
+
+**Units.** `interest_rate` is the annual rate as a fraction (`0.12` is 12% a year). `penalty_rate` is a fraction of the overdue principal per day (`0.001` is 0.1% a day). Money is sent and returned as decimal strings.
+
+**Create your first credit account (every call below was run against the stack above):**
 
 ```bash
-# 1. Create a credit product version (template)
-curl -X POST http://localhost:8080/api/v1/credit-products \
-  -H "Authorization: Bearer {api_key}" \
-  -H "X-Company-Id: {company_uuid}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "3-Month Paylater",
-    "type": "TERM_LOAN",
-    "currency_code": "IDR",
-    "interest_rate": 2.5,
-    "interest_type": "DECLINING_BALANCE",
-    "min_loan_amount": 500000,
-    "max_loan_amount": 50000000,
-    "min_tenor": 1,
-    "max_tenor": 12,
-    "repayment_number_of_installments": 3,
-    "repayment_period_unit": "MONTHS",
-    "penalty_rate": 0.1,
-    "repayment_allocation_order": "PENALTY,FEE,INTEREST,PRINCIPAL",
-    "overpayment_handling": "ADVANCE_PAYMENT",
-    "reamortization_strategy": "PROPORTIONAL"
-  }'
+BASE=http://localhost:5175
+COMPANY=00000000-0000-0000-0000-000000000001      # demo company created by the migrations
 
-# 2. Create a credit account for a borrower
-curl -X POST http://localhost:8080/api/v1/credit-accounts \
-  -H "Authorization: Bearer {api_key}" \
-  -H "X-Company-Id: {company_uuid}" \
-  -H "X-Idempotency-Key: {uuid}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "product_version_id": "{product_version_id}",
-    "user_id": "user_123",
-    "credit_limit": 3000000,
-    "currency_code": "IDR"
-  }'
+# 0. Sign in. Demo users are admin@crediq.id, ops@crediq.id, risk@crediq.id, auditor@crediq.id
+#    with the password in DEMO_USER_PASS (default lending123) when demo seeding is on.
+TOKEN=$(curl -s -X POST $BASE/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"admin@crediq.id","password":"lending123"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+H=(-H "Authorization: Bearer $TOKEN" -H "X-Company-Id: $COMPANY" -H 'Content-Type: application/json')
 
-# 3. Disburse the loan (Term Loan)
-curl -X POST http://localhost:8080/api/v1/credit-accounts/{account_id}/disburse \
-  -H "Authorization: Bearer {api_key}" \
-  -H "X-Company-Id: {company_uuid}" \
-  -H "X-Idempotency-Key: {uuid}"
+# 1. A funding source (disbursement needs one for the currency)
+curl -s -X POST $BASE/api/v1/funding "${H[@]}" -H "X-Idempotency-Key: $(uuidgen)" \
+  -d '{"name":"Main facility","type":"EQUITY","currency_code":"IDR","total_facility_limit":"1000000000"}'
 
-# 4. Record a repayment
-curl -X POST http://localhost:8080/api/v1/credit-accounts/{account_id}/payments \
-  -H "Authorization: Bearer {api_key}" \
-  -H "X-Company-Id: {company_uuid}" \
-  -H "X-Idempotency-Key: {uuid}" \
-  -H "Content-Type: application/json" \
-  -d '{ "amount": 1050000, "currency_code": "IDR" }'
+# 2. A credit product
+curl -s -X POST $BASE/api/v1/products "${H[@]}" -H "X-Idempotency-Key: $(uuidgen)" -d '{
+  "name":"3-Month Paylater","repayment_structure":"INSTALLMENT_BASED","currency_code":"IDR",
+  "min_loan_amount":"500000","max_loan_amount":"50000000","min_tenor":1,"max_tenor":12,
+  "interest_rate":"0.12","interest_type":"DECLINING_BALANCE",
+  "repayment_number_of_installments":3,"repayment_period_unit":"MONTHS",
+  "penalty_rate":"0.001","repayment_allocation_order":"PENALTY,FEE,INTEREST,PRINCIPAL",
+  "overpayment_handling":"ADVANCE_PAYMENT","days_in_year":"365","default_dpd_threshold":90}'
+
+# 3. A credit account on that product (state PENDING, no schedule yet)
+curl -s -X POST $BASE/api/v1/credit-accounts "${H[@]}" -H "X-Idempotency-Key: $(uuidgen)" \
+  -d '{"credit_product_id":"<product id>","user_id":"user_123","currency_code":"IDR","credit_limit":"3000000"}'
+
+# 4. Disburse: the account becomes ACTIVE and the schedule is generated
+curl -s -X POST $BASE/api/v1/credit-accounts/<account id>/disburse "${H[@]}" -H "X-Idempotency-Key: $(uuidgen)"
+
+# 5. Record a repayment
+curl -s -X POST $BASE/api/v1/credit-accounts/<account id>/payments "${H[@]}" -H "X-Idempotency-Key: $(uuidgen)" \
+  -d '{"amount":"1000000","currency_code":"IDR","payment_method":"BANK","payment_channel":"VA","external_reference":"ref-1"}'
 ```
+
+Every `POST`, `PATCH`, `PUT` and `DELETE` needs an `X-Idempotency-Key`. Sending the same key and body again returns the first response (header `Idempotent-Replayed: true`) without repeating the action. Reusing a key for a different request is `422`; repeating while the first is still running is `409`.
 
 ---
 
@@ -260,8 +258,8 @@ Full API documentation: [docs.crediq.dev](https://docs.crediq.dev)
 **Core endpoints:**
 
 ```text
-POST   /api/v1/credit-products                                  Create credit product version
-GET    /api/v1/credit-products/{id}                              Get credit product version
+POST   /api/v1/products                                         Create credit product
+GET    /api/v1/products/{id}                                     Get credit product
 
 POST   /api/v1/credit-accounts                                  Originate credit account + schedule
 GET    /api/v1/credit-accounts/{id}                              Get credit account with balance

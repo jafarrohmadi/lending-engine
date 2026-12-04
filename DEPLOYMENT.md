@@ -115,3 +115,25 @@ gunzip -c ./backups/postgres/crediq_YYYYMMDD_HHMMSS.sql.gz | \
 | `POST /api/v1/auth/refresh` | Bearer JWT | Issue fresh 24h JWT |
 | `POST /api/v1/auth/logout` | Bearer JWT | Revoke JWT in memory & PostgreSQL `revoked_tokens` |
 | `POST /api/v1/auth/register` | Bearer JWT (`ADMIN` only) | Create new operator user in PostgreSQL |
+
+---
+
+## Changes in the bug-fix pass (read before upgrading)
+
+New migrations run automatically on start (`000006` to `000008`). Back up the database first (`scripts/backup-postgres.sh`).
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `AUTH_REQUIRED` | required | Authentication is on unless set to `false`. `false` is ignored when `APP_ENV=production`. Clients that call the API without a token and relied on the old open default now get `401`. |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | off | `true` lets webhooks target private or loopback addresses, for local development. Ignored in production. Webhook URLs that resolve to internal addresses are otherwise refused (`422`). |
+| `TRUSTED_PROXY_CIDRS` | private ranges | Extra proxy networks whose `X-Real-IP` is believed by the login rate limiter. |
+
+Things that behave differently after the upgrade:
+
+- **Idempotency is enforced.** A repeated `X-Idempotency-Key` returns the first response instead of running again. Migration `000007` creates the key table. It also tries to add a unique index on `payments (company_id, idempotency_key)`; if existing payments already repeat a key it prints a warning, skips the index and deletes nothing. Review those payments with the query in the warning.
+- **Card drawdowns must be authorized first.** Migration `000006` creates `credit_drawdowns`. Holds authorized before the upgrade have no row and cannot be settled; authorize them again and clear stale `credit_accounts.reserved_amount`.
+- **Principal balances.** Before the fix, `eod_balance_principal` was counted twice after the first EOD (and statement-account repayments twice). Existing accounts keep their stored balances. Compare each account's balance with `DISBURSEMENT` minus `REPAYMENT_PRINCIPAL` transactions before relying on interest figures, and correct by hand where they differ.
+- **Webhooks and the message broker** now track delivery separately (`000008`). Events that were marked processed before the upgrade are treated as already published to the broker; their webhooks were never sent and are not re-sent.
+- **Payments recorded before the upgrade cannot be reversed through the API** (their allocations were not linked to the payment). The call returns `422`.
+- `GET /api/v1/journal-entries` uses the signed-in company. `company_id` in the query is accepted for ADMIN tokens only.
+- Demo users: with `APP_ENV=production` and `SEED_DEMO_USERS=true`, the core logs a security error at start if `DEMO_USER_PASS` is unset or `lending123`. Set a secret value or turn seeding off.

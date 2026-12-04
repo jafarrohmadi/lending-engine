@@ -173,3 +173,18 @@ When integrating with `lending-engine-core`, clients should use the following cl
 
 - [API Reference](../api-reference/index.md) — full endpoint listing including required headers
 - [Multi-Tenant Guide](../guides/multi-tenant.md) — `X-Company-Id` header, tenant registration, and `401`/`404` error contexts
+
+---
+
+## Added in the bug-fix pass
+
+| HTTP | Code | When |
+| :--- | :--- | :--- |
+| 404 | `RESOURCE_NOT_FOUND` | The record does not exist **or belongs to another company**. The two are not distinguishable on purpose. |
+| 409 | `IDEMPOTENCY_IN_PROGRESS` | A request with the same `X-Idempotency-Key` is still being processed. |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | The key was already used for a different method, path or body. |
+| 503 | `IDEMPOTENCY_UNAVAILABLE` | The key store could not be reached; nothing was executed. Retry with the same key. |
+| 503 | `AUTH_UNAVAILABLE` | Token revocation could not be checked; retry shortly. |
+| 422 | `VALIDATION_ERROR` | Rule violations the caller can fix: payment currency differs from the account, over-limit drawdown, settling an unknown, already settled or over-amount drawdown, drawdown on a non-revolving account, early-settlement amount different from the quote, invalid restructure terms, a manual transaction of a type that must use its own operation, a payment that cannot be reversed automatically, an unsafe webhook URL. |
+| 207 | n/a | `POST /eod/calculate` finished but some accounts failed; the body lists them. |
+| 403 | `FORBIDDEN` | `GET /journal-entries?company_id=` for a company other than your own (non-ADMIN). |

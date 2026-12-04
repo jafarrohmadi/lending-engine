@@ -1102,6 +1102,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1221,6 +1222,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1295,6 +1297,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1365,6 +1368,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1413,6 +1417,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1503,6 +1508,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1720,6 +1726,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1803,6 +1810,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -2055,6 +2063,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -2409,6 +2418,7 @@
                     {
                         "in": "header",
                         "name": "X-Idempotency-Key",
+                        "description": "Required on every POST, PATCH, PUT and DELETE. The first request with a key runs; a repeat of the same request returns the stored response with header Idempotent-Replayed: true. The same key with a different method, path or body returns 422 (IDEMPOTENCY_KEY_REUSED); a repeat while the first is still running returns 409 (IDEMPOTENCY_IN_PROGRESS). Responses of 500 and above are not stored, so the request can be retried with the same key. If idempotency cannot be verified the API answers 503 (IDEMPOTENCY_UNAVAILABLE). Keys are scoped per company and kept for 24 hours.",
                         "required": true,
                         "schema": {
                             "type": "string"
