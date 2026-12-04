@@ -141,7 +141,19 @@
     let token = '';
     let companyId = '00000000-0000-0000-0000-000000000001';
     let currentAccountId = '';
-    let currentInstallmentAmount = 0;
+    let currentInstallmentAmount = 0n; // whole rupiah, BigInt
+    // Money arrives from the engine as decimal strings with 4 places. Sum them exactly in units of
+    // 0.0001 (BigInt), never through floating point, then round up to whole rupiah so the payment
+    // clears the installment.
+    const toUnits = (v) => {
+      const str = String(v ?? '0').trim() || '0';
+      const neg = str.startsWith('-');
+      const [whole, frac = ''] = str.replace(/^[-+]/, '').split('.');
+      const units = BigInt(whole || '0') * 10000n + BigInt((frac + '0000').slice(0, 4));
+      return neg ? -units : units;
+    };
+    const unitsToWholeRupiahUp = (u) => (u <= 0n ? 0n : (u + 9999n) / 10000n);
+
 
     const idr = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'idem-' + Date.now() + '-' + Math.random().toString(16).slice(2));
@@ -244,10 +256,10 @@
     async function renderSchedule(accountId) {
       const sch = await api('GET', `/api/v1/credit-accounts/${accountId}/schedule`);
       const rows = Array.isArray(sch.data.data) ? sch.data.data : [];
-      const firstUnpaid = rows.find((r) => (r.status || '').toUpperCase() !== 'PAID');
+      const firstUnpaid = rows.find((r) => !['PAID', 'RESTRUCTURED', 'WRITTEN_OFF'].includes((r.state || '').toUpperCase()));
       currentInstallmentAmount = firstUnpaid
-        ? Number(firstUnpaid.principal_due || 0) + Number(firstUnpaid.interest_due || 0) + Number(firstUnpaid.fee_due || 0) + Number(firstUnpaid.penalty_due || 0)
-        : 0;
+        ? unitsToWholeRupiahUp(toUnits(firstUnpaid.due_principal_amount) + toUnits(firstUnpaid.due_interest_amount) + toUnits(firstUnpaid.due_fee_amount) + toUnits(firstUnpaid.due_penalty_amount))
+        : 0n;
 
       document.getElementById('scheduleTable').innerHTML = rows.length
         ? `<table class="w-full text-left text-xs mono">
@@ -258,9 +270,9 @@
               ${rows.map((r) => `<tr>
                 <td class="py-2 font-bold">${r.installment_number}</td>
                 <td>${String(r.due_date || '').slice(0, 10)}</td>
-                <td>${idr(r.principal_due)}</td>
-                <td>${idr(r.interest_due)}</td>
-                <td><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${r.status}</span></td>
+                <td>${idr(r.expected_principal_amount)}</td>
+                <td>${idr(r.expected_interest_amount)}</td>
+                <td><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.state === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${r.state}</span></td>
               </tr>`).join('')}
             </tbody>
           </table>`
@@ -323,9 +335,10 @@
 
     document.getElementById('repayBtn').onclick = async () => {
       if (!currentAccountId) return;
-      const amt = Math.max(100000, Math.round(currentInstallmentAmount || selectedItem.price));
+      // Pay the installment that is due; with nothing due (schedule not loaded) fall back to the price.
+      const amt = currentInstallmentAmount > 0n ? currentInstallmentAmount : BigInt(selectedItem.price);
       await api('POST', `/api/v1/credit-accounts/${currentAccountId}/payments`, {
-        amount: String(amt),
+        amount: amt.toString(),
         currency_code: 'IDR',
         payment_method: 'VIRTUAL_ACCOUNT',
         payment_channel: 'KIRAPAY_APP',

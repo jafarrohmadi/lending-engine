@@ -164,7 +164,7 @@
     let cardLimit = 25000000;
     let availableLimit = 25000000;
     let pendingDrawdownId = '';
-    let pendingDrawdownAmt = 0;
+    let pendingDrawdownAmt = '0'; // decimal string sent to the engine
 
     const idr = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'idem-' + Date.now() + '-' + Math.random().toString(16).slice(2));
@@ -324,12 +324,14 @@
 
     document.getElementById('authBtn').onclick = async () => {
       if (!cardAccountId) return;
-      const amt = Number(document.getElementById('swipeAmount').value) || 3500000;
+      // Amounts go to the engine as decimal strings, exactly as typed (at most 4 decimals).
+      const typed = String(document.getElementById('swipeAmount').value || '').trim();
+      const amt = /^\d+(\.\d{1,4})?$/.test(typed) && Number(typed) > 0 ? typed : '3500000';
       const res = await api('POST', `/api/v1/credit-accounts/${cardAccountId}/drawdowns/authorize`, { amount: amt });
       if (res.ok && res.data && res.data.data && res.data.data.drawdown_id) {
         pendingDrawdownId = res.data.data.drawdown_id;
         pendingDrawdownAmt = amt;
-        availableLimit -= amt;
+        availableLimit -= Number(amt); // display only
         updateCardUI('ACTIVE');
         document.getElementById('settleBtn').disabled = false;
         document.getElementById('pendingLabel').textContent = `Hold ${pendingDrawdownId.slice(0, 8)}… (${idr(amt)})`;
@@ -340,7 +342,6 @@
       if (!cardAccountId || !pendingDrawdownId) return;
       const res = await api('POST', `/api/v1/credit-accounts/${cardAccountId}/drawdowns/${pendingDrawdownId}/settle`, {
         amount: pendingDrawdownAmt,
-        settlement_amount: pendingDrawdownAmt,
       });
       if (res.ok) {
         document.getElementById('pendingLabel').textContent = `Settled ${idr(pendingDrawdownAmt)} · GL posted`;
