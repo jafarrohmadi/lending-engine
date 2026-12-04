@@ -56,6 +56,7 @@ func (c *EarlySettlementController) Settle(w http.ResponseWriter, r *http.Reques
 		accountID,
 		req.CompanyID,
 		req.IdempotencyKey,
+		req.Amount,
 		req.PaymentMethod,
 		req.PaymentChannel,
 		req.ExternalReference,

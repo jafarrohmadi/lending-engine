@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"math"
+	"github.com/crediq/core/pkg/util/decimal"
 	"context"
 	"fmt"
 	"strconv"
@@ -22,7 +24,9 @@ type EarlySettlementQuoteResponse struct {
 
 type EarlySettlementUsecase interface {
 	GetQuote(ctx context.Context, accountID string) (*EarlySettlementQuoteResponse, error)
-	Execute(ctx context.Context, accountID string, companyID, idempotencyKey, method, channel, ref string) error
+	// Execute settles the account for the current quote. amount is what the caller says was paid; it
+	// must equal the quote total, otherwise the account is not closed.
+	Execute(ctx context.Context, accountID string, companyID, idempotencyKey, amount, method, channel, ref string) error
 }
 
 type earlySettlementUsecaseImpl struct {
@@ -69,7 +73,7 @@ func (u *earlySettlementUsecaseImpl) GetQuote(ctx context.Context, accountID str
 	return resp, err
 }
 
-func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID string, companyID, idempotencyKey, method, channel, ref string) error {
+func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID string, companyID, idempotencyKey, amount, method, channel, ref string) error {
 	return u.txManager.ExecuteInTx(ctx, func(uow repository.UnitOfWork) error {
 		account, err := uow.AccountRepo().GetByIDForUpdate(ctx, accountID)
 		if err != nil {
@@ -87,6 +91,12 @@ func (u *earlySettlementUsecaseImpl) Execute(ctx context.Context, accountID stri
 		_, _, _, _, _, totalQuoteAmt := account.GenerateEarlySettlementQuote(schedules)
 		if totalQuoteAmt <= 0 {
 			return fmt.Errorf("nothing to settle: outstanding balance is 0")
+		}
+		// The caller states what they paid. Closing the account for a different figure would leave
+		// the books and the cash disagreeing.
+		paid := decimal.ParseDecimal(amount)
+		if math.Abs(paid-totalQuoteAmt) > 0.0001 {
+			return fmt.Errorf("%w: paid %s, settlement quote is %s", aggregate.ErrSettlementAmountMismatch, amount, strconv.FormatFloat(totalQuoteAmt, 'f', 4, 64))
 		}
 
 		author := "SYSTEM"

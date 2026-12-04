@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
 	"context"
 	"fmt"
 	"time"
@@ -42,6 +43,9 @@ func (u *restructureUsecaseImpl) Execute(ctx context.Context, accountID string, 
 			return fmt.Errorf("failed to get schedules: %w", err)
 		}
 
+		if err := aggregate.ValidateRestructureOverrides(reamortizationStrategy, restructureFeeHandling); err != nil {
+			return err
+		}
 		if reamortizationStrategy != "" {
 			account.ReamortizationStrategy = reamortizationStrategy
 		}

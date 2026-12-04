@@ -27,8 +27,8 @@ func (m *mockEarlySettlementUsecase) GetQuote(ctx context.Context, accountID str
 	return args.Get(0).(*usecase.EarlySettlementQuoteResponse), args.Error(1)
 }
 
-func (m *mockEarlySettlementUsecase) Execute(ctx context.Context, accountID string, companyID, idempotencyKey, method, channel, ref string) error {
-	args := m.Called(ctx, accountID, companyID, idempotencyKey, method, channel, ref)
+func (m *mockEarlySettlementUsecase) Execute(ctx context.Context, accountID string, companyID, idempotencyKey, amount, method, channel, ref string) error {
+	args := m.Called(ctx, accountID, companyID, idempotencyKey, amount, method, channel, ref)
 	return args.Error(0)
 }
 
@@ -101,7 +101,7 @@ func TestEarlySettlementController_Settle(t *testing.T) {
 			accountID: "acc_123",
 			body:      `{"company_id": "comp_123", "idempotency_key": "idem_123", "amount": "1000", "payment_method": "VA", "payment_channel": "BNI", "external_reference": "ref_123"}`,
 			setupMocks: func(m *mockEarlySettlementUsecase) {
-				m.On("Execute", mock.Anything, "acc_123", "", "", "VA", "BNI", "ref_123").Return(nil).Once()
+				m.On("Execute", mock.Anything, "acc_123", "", "", mock.Anything, "VA", "BNI", "ref_123").Return(nil).Once()
 			},
 			expectedStatus: http.StatusOK,
 		},
@@ -124,7 +124,7 @@ func TestEarlySettlementController_Settle(t *testing.T) {
 			accountID: "acc_123",
 			body:      `{"company_id": "comp_123", "idempotency_key": "idem_123", "amount": "1000", "payment_method": "VA", "payment_channel": "BNI", "external_reference": "ref_123"}`,
 			setupMocks: func(m *mockEarlySettlementUsecase) {
-				m.On("Execute", mock.Anything, "acc_123", "", "", "VA", "BNI", "ref_123").Return(errors.New("some error")).Once()
+				m.On("Execute", mock.Anything, "acc_123", "", "", mock.Anything, "VA", "BNI", "ref_123").Return(errors.New("some error")).Once()
 			},
 			expectedStatus: http.StatusInternalServerError,
 		},

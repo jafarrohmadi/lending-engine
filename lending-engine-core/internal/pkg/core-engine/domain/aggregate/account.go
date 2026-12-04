@@ -23,6 +23,8 @@ var ErrDrawdownNotFound = errors.New("lending-engine-core:drawdown not found err
 var ErrDrawdownNotAuthorized = errors.New("lending-engine-core:drawdown is not in AUTHORIZED state")
 var ErrDrawdownAmountExceeded = errors.New("lending-engine-core:settlement amount exceeds the authorized amount")
 var ErrManualTransactionNotAllowed = errors.New("lending-engine-core:manual transaction not allowed")
+var ErrSettlementAmountMismatch = errors.New("lending-engine-core:settlement amount does not match the quote")
+var ErrInvalidRestructure = errors.New("lending-engine-core:invalid restructure terms")
 var ErrCurrencyMismatch = errors.New("lending-engine-core:currency mismatch")
 var ErrSimulationProductOrigination = errors.New("this product is simulation-only and cannot be used for account origination")
 
@@ -1585,6 +1587,10 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 		)
 	}
 
+	if err := validateRestructureTerms(newRate, newInstallments, restructureFee); err != nil {
+		return nil, err
+	}
+
 	oldRate := c.InterestRate
 	oldInstallments := c.RepaymentNumberOfInstallments
 	oldSchedulesCount := len(schedules)
@@ -1871,6 +1877,43 @@ func (c *CreditAccount) ValidateManualTransaction(entryType valueobject.EntryTyp
 	}
 	if currencyCode != c.CurrencyCode {
 		return fmt.Errorf("%w: transaction is in %q but the account is in %q", ErrCurrencyMismatch, currencyCode, c.CurrencyCode)
+	}
+	return nil
+}
+
+// validateRestructureTerms rejects terms that would corrupt the account: a non-numeric or negative
+// rate, no installments (which would mark every unpaid schedule restructured and create none, so
+// the next payment closed the account), or a negative fee.
+func validateRestructureTerms(newRate string, newInstallments int, restructureFee string) error {
+	rate, err := strconv.ParseFloat(newRate, 64)
+	if err != nil || rate < 0 {
+		return fmt.Errorf("%w: interest rate %q must be a non-negative number", ErrInvalidRestructure, newRate)
+	}
+	if newInstallments <= 0 {
+		return fmt.Errorf("%w: installments must be at least 1", ErrInvalidRestructure)
+	}
+	if restructureFee != "" {
+		fee, err := strconv.ParseFloat(restructureFee, 64)
+		if err != nil || fee < 0 {
+			return fmt.Errorf("%w: restructure fee %q must be a non-negative number", ErrInvalidRestructure, restructureFee)
+		}
+	}
+	return nil
+}
+
+// ValidateRestructureOverrides checks the strategy and fee handling a caller asks for. Empty means
+// "keep the account's current value". PROPORTIONAL is accepted because existing products and seed
+// data use that name for the default (non last-installment) behaviour.
+func ValidateRestructureOverrides(strategy, feeHandling string) error {
+	switch strategy {
+	case "", string(valueobject.ReamortizationStrategyLastInstallment), string(valueobject.ReamortizationStrategyProRata), "PROPORTIONAL":
+	default:
+		return fmt.Errorf("%w: unknown reamortization strategy %q", ErrInvalidRestructure, strategy)
+	}
+	switch feeHandling {
+	case "", string(valueobject.RestructureFeeHandlingCapitalize), string(valueobject.RestructureFeeHandlingSeparateBilling):
+	default:
+		return fmt.Errorf("%w: unknown restructure fee handling %q", ErrInvalidRestructure, feeHandling)
 	}
 	return nil
 }

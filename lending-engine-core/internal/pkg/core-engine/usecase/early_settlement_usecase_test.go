@@ -95,6 +95,7 @@ func TestEarlySettlementUsecase_Execute(t *testing.T) {
 		setupMocks func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, scheduleRepo *mocks.ScheduleRepository, paymentRepo *mocks.PaymentRepository, txnRepo *mocks.TransactionRepository, journalRepo *mocks.JournalRepository, fundingRepo *mocks.FundingRepository, outboxRepo *mocks.OutboxRepository, account *aggregate.CreditAccount)
 		accountID string
 		companyID string
+		amount    string
 		check     func(t *testing.T, err error, account *aggregate.CreditAccount)
 	}{
 		{
@@ -156,6 +157,7 @@ func TestEarlySettlementUsecase_Execute(t *testing.T) {
 			},
 			accountID: "acc-123",
 			companyID: "comp-456",
+			amount:    "1100.0000",
 			check: func(t *testing.T, err error, account *aggregate.CreditAccount) {
 				assert.NoError(t, err)
 				assert.Equal(t, valueobject.AccountStateClosed, account.State)
@@ -193,7 +195,7 @@ func TestEarlySettlementUsecase_Execute(t *testing.T) {
 			tt.setupMocks(txManager, uow, accountRepo, scheduleRepo, paymentRepo, txnRepo, journalRepo, fundingRepo, outboxRepo, account)
 
 			uc := usecase.NewEarlySettlementUsecase(txManager, mapper)
-			err := uc.Execute(context.Background(), tt.accountID, tt.companyID, "idempotency-key", "VA", "VA_BCA", "ref-123")
+			err := uc.Execute(context.Background(), tt.accountID, tt.companyID, "idempotency-key", tt.amount, "VA", "VA_BCA", "ref-123")
 
 			tt.check(t, err, account)
 
@@ -206,6 +208,36 @@ func TestEarlySettlementUsecase_Execute(t *testing.T) {
 			journalRepo.AssertExpectations(t)
 			fundingRepo.AssertExpectations(t)
 			outboxRepo.AssertExpectations(t)
+		})
+	}
+}
+
+// F-15: the caller states what was paid; closing the account for another figure is refused
+// before anything is written.
+func TestEarlySettlementUsecase_Execute_AmountMustMatchQuote(t *testing.T) {
+	mapper := integration.NewOutboxMapper(integration.DefaultMappers()...)
+	for _, amount := range []string{"1.0000", "5000.0000", "", "abc", "1099.0000"} {
+		t.Run("amount "+amount, func(t *testing.T) {
+			account := &aggregate.CreditAccount{
+				ID: "acc-123", CompanyID: "comp-456", State: valueobject.AccountStateActive, CurrencyCode: "IDR",
+				InterestType: "FLAT", EodBalancePrincipal: "1000.0000", DueInterest: "100.0000",
+			}
+			txManager, uow := &mocks.TransactionManager{}, &mocks.UnitOfWork{}
+			accountRepo, scheduleRepo := &mocks.AccountRepository{}, &mocks.ScheduleRepository{}
+			accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-123").Return(account, nil)
+			scheduleRepo.On("ListByAccountID", mock.Anything, "acc-123").Return([]entity.InstallmentSchedule{}, nil)
+			uow.On("AccountRepo").Return(accountRepo)
+			uow.On("ScheduleRepo").Return(scheduleRepo)
+			var closureErr error
+			txManager.On("ExecuteInTx", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+				closureErr = args.Get(1).(func(repository.UnitOfWork) error)(uow)
+			}).Return(nil)
+
+			_ = usecase.NewEarlySettlementUsecase(txManager, mapper).Execute(context.Background(), "acc-123", "comp-456", "k", amount, "VA", "BCA", "ref")
+
+			assert.ErrorIs(t, closureErr, aggregate.ErrSettlementAmountMismatch)
+			assert.Equal(t, valueobject.AccountStateActive, account.State, "the account must stay open")
+			assert.Equal(t, "1000.0000", account.EodBalancePrincipal)
 		})
 	}
 }
