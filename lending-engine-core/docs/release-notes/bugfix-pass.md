@@ -48,8 +48,14 @@ Each item names the finding id used in `.kiro/specs/security-fixes/findings.md` 
 ## Demo apps
 - **F-43** The BNPL app read schedule fields that the API does not return, so the amount due was always 0, Pay sent the item price and the schedule table was blank. It now uses `state` and `due_*_amount` and pays the exact amount due, rounded up to whole rupiah. The VCC app sends drawdown amounts as strings.
 
-## Not changed
-- **F-42** Statement minimum payment is always 10%; the product's `minimum_payment_percentage` is not used. Fixing it needs a new account snapshot column.
-- The UI console's sandbox simulator still uses JavaScript numbers.
+## Later fixes in this pass
+- **F-42** Statement minimum payment now uses the product's `minimum_payment_percentage`, copied to the account at origination (migration 000012). Existing accounts keep 10%; unset or 0 also means 10%. Product creation rejects values outside [0, 1]. The UI console sent `10` (1000%) and an OJK cap of `100`; it now sends `0.10` and `1.0`.
+- **F-47** Overpayments reach the ledger: applied to principal, Dr cash / Cr portfolio; held as an advance, Dr cash / Cr the new liability code `gl_advance_payment_code` (products and accounts, migration 000013; empty means not posted). Reversals undo it.
+- **F-48** The OJK cap now covers scheduled installment interest. At disbursement and restructure, interest is trimmed from the last installments so the schedule fits the cap; penalty accrual counts the whole scheduled interest. Existing schedules are unchanged.
+- **F-44** Restructure `new_interest_rate` is passed through exactly and accepts the documented string form.
+- **F-45** RBAC is an anchored policy table; a mutation without a policy line is ADMIN only.
+- **F-46** The login rate limiter drops idle clients instead of keeping every IP until restart.
+- **F-49** The demo apps no longer contain the OPS password; they ask for it and keep it only in memory.
+- **F-50** The UI simulator computes rate products exactly (BigInt, half-up); percent-to-fraction conversion is exact.
 ## Licence
 The whole repository, including `lending-engine-core`, is MIT (owner decision 2026-12-04). The core README no longer mentions BUSL 1.1.
