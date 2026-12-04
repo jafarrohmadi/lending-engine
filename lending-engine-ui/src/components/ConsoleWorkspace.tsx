@@ -1125,40 +1125,76 @@ export const ConsoleWorkspace: React.FC<ConsoleWorkspaceProps> = ({
           />
 
           {productsSubTab === 'catalog' && (
-            <div className="grid md:grid-cols-3 gap-4">
-              {products.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-4 rounded-lg bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] flex flex-col justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="font-mono text-[11px] font-semibold text-[#2563EB] dark:text-blue-400">
-                        {p.code}
-                      </span>
-                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#181C27] text-slate-600 dark:text-slate-300">
-                        {p.structure}
-                      </span>
-                    </div>
-                    <h3 className="font-semibold text-sm">{p.name}</h3>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{p.description}</p>
-                  </div>
-                  <div className="space-y-1.5 pt-3 border-t border-slate-100 dark:border-[#1E2230] font-mono text-[11px]">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Interest</span>
-                      <span>
-                        {p.annualInterestRate}% p.a. ({p.interestMethod})
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Fee / Penalty</span>
-                      <span>
-                        {p.adminFeeRate}% · {p.dailyPenaltyRate}%/d
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
+            <div className="rounded-xl bg-white dark:bg-[#11131A] border border-[#E5E7EB] dark:border-[#1E2230] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#E5E7EB] dark:border-[#1E2230] bg-[#F7F8FA] dark:bg-[#0C0E14] text-[10px] font-mono uppercase tracking-[0.08em] text-slate-500">
+                      <th className="py-2.5 px-4 font-semibold">Product</th>
+                      <th className="py-2.5 px-4 font-semibold">Structure</th>
+                      <th className="py-2.5 px-4 font-semibold text-right">Interest Rate</th>
+                      <th className="py-2.5 px-4 font-semibold text-right">Tenor</th>
+                      <th className="py-2.5 px-4 font-semibold text-right">Fee / Penalty</th>
+                      <th className="py-2.5 px-4 font-semibold text-right">Cost Cap</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5E7EB]/80 dark:divide-[#1E2230] text-xs">
+                    {products.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 px-4 text-center text-slate-500">
+                          No credit products configured for this tenant.
+                        </td>
+                      </tr>
+                    ) : (
+                      products.map((p) => (
+                        <tr
+                          key={p.id}
+                          className="hover:bg-[#F7F8FA]/80 dark:hover:bg-[#151822]/80 transition-colors"
+                        >
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-[#0F172A] dark:text-white leading-snug">
+                              {p.name}
+                            </div>
+                            <div className="font-mono text-[11px] text-slate-500 mt-0.5">
+                              {p.id}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className="font-mono text-[11px] text-[#0F172A] dark:text-slate-200">
+                              {p.structure === 'INSTALLMENT'
+                                ? 'INSTALLMENT_BASED'
+                                : p.structure === 'BULLET'
+                                ? 'BULLET_REPAYMENT'
+                                : p.structure}
+                            </span>
+                            <div className="font-mono text-[10px] text-slate-500 mt-0.5">
+                              {p.interestMethod === 'DECLINING' ? 'DECLINING_BALANCE' : 'FLAT'}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-[#0F172A] dark:text-white">
+                            {p.annualInterestRate}% p.a.
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                            {p.defaultTenorMonths} mo
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                            {p.adminFeeRate}% · {p.dailyPenaltyRate}%/d
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono text-[11px]">
+                            {p.ojkCapEnabled ? (
+                              <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                                100% Cap
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">Off</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
