@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"github.com/crediq/core/pkg/safeurl"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -27,6 +28,11 @@ func NewRegisterWebhookUsecase(tm repository.TransactionManager) RegisterWebhook
 }
 
 func (u *registerWebhookUsecaseImpl) Execute(ctx context.Context, cmd command.RegisterWebhookCommand) (*aggregate.WebhookEndpoint, []string, error) {
+	// A webhook URL is called by this server. Refuse anything that points at internal services.
+	if err := safeurl.ValidateWebhookURL(ctx, cmd.URL); err != nil {
+		return nil, nil, err
+	}
+
 	eventsJSON, _ := json.Marshal(cmd.Events)
 
 	// Generate random secret

@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"github.com/crediq/core/pkg/safeurl"
 	"bytes"
 	"context"
 	"crypto/hmac"
@@ -34,9 +35,8 @@ const (
 func NewProcessOutboxUsecase(tm repository.TransactionManager) ProcessOutboxUsecase {
 	return &processOutboxUsecaseImpl{
 		txManager: tm,
-		httpClient: &http.Client{
-			Timeout: outboxHTTPTimeout,
-		},
+		// Refuses to connect to internal addresses and does not follow redirects.
+		httpClient: safeurl.NewHTTPClient(outboxHTTPTimeout),
 	}
 }
 

@@ -1,6 +1,7 @@
 package usecase_test
 
 import (
+	"github.com/crediq/core/pkg/safeurl"
 	"context"
 	"errors"
 	"testing"
@@ -35,13 +36,13 @@ func TestRegisterWebhookUsecase_Execute(t *testing.T) {
 			},
 			cmd: command.RegisterWebhookCommand{
 				CompanyID: "comp-123",
-				URL:       "https://test.com/hook",
+				URL:       "https://203.0.113.10/hook",
 				Events:    []string{"ACCOUNT_APPROVED"},
 			},
 			check: func(t *testing.T, res *aggregate.WebhookEndpoint, events []string, err error) {
 				assert.NoError(t, err)
 				assert.NotNil(t, res)
-				assert.Equal(t, "https://test.com/hook", res.URL)
+				assert.Equal(t, "https://203.0.113.10/hook", res.URL)
 				assert.Len(t, events, 1)
 				assert.Equal(t, "ACCOUNT_APPROVED", events[0])
 				assert.NotEmpty(t, res.Secret)
@@ -59,7 +60,7 @@ func TestRegisterWebhookUsecase_Execute(t *testing.T) {
 					assert.Error(t, err)
 				}).Return(errors.New("db error")).Once()
 			},
-			cmd: command.RegisterWebhookCommand{},
+			cmd: command.RegisterWebhookCommand{CompanyID: "comp-123", URL: "https://203.0.113.10/hook", Events: []string{"ACCOUNT_APPROVED"}},
 			check: func(t *testing.T, res *aggregate.WebhookEndpoint, events []string, err error) {
 				assert.Error(t, err)
 				assert.Nil(t, res)
@@ -84,6 +85,32 @@ func TestRegisterWebhookUsecase_Execute(t *testing.T) {
 			txManager.AssertExpectations(t)
 			uow.AssertExpectations(t)
 			webhookRepo.AssertExpectations(t)
+		})
+	}
+}
+
+// F-20: a webhook URL is called by this server, so internal targets are refused and nothing is saved.
+func TestRegisterWebhookUsecase_RefusesInternalTargets(t *testing.T) {
+	t.Setenv("WEBHOOK_ALLOW_PRIVATE_TARGETS", "")
+	for _, target := range []string{
+		"http://127.0.0.1:8080/hook",
+		"http://localhost:8080/hook",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://10.0.0.5/hook",
+		"http://postgres:5432/",
+		"file:///etc/passwd",
+		"https://user:pass@203.0.113.10/hook",
+	} {
+		t.Run(target, func(t *testing.T) {
+			txManager := &mocks.TransactionManager{}
+			uc := usecase.NewRegisterWebhookUsecase(txManager)
+
+			res, events, err := uc.Execute(context.Background(), command.RegisterWebhookCommand{CompanyID: "c", URL: target, Events: []string{"X"}})
+
+			assert.ErrorIs(t, err, safeurl.ErrUnsafeURL)
+			assert.Nil(t, res)
+			assert.Nil(t, events)
+			txManager.AssertNotCalled(t, "ExecuteInTx", mock.Anything, mock.Anything)
 		})
 	}
 }

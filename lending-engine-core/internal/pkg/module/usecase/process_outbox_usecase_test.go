@@ -16,6 +16,10 @@ import (
 )
 
 func TestProcessOutboxUsecase_Execute(t *testing.T) {
+	// The receiver in this test is a local httptest server; webhook delivery refuses private addresses
+	// unless this development opt-in is set.
+	t.Setenv("WEBHOOK_ALLOW_PRIVATE_TARGETS", "true")
+	t.Setenv("APP_ENV", "development")
 	tests := []struct {
 		name      string
 		setupMocks func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, outboxRepo *mocks.OutboxRepository, webhookRepo *mocks.WebhookRepository, serverURL string)
