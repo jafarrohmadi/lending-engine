@@ -58,6 +58,9 @@ func NewJournalRepository(ext sqlx.ExtContext) JournalRepository {
 }
 
 func (r *journalRepositoryImpl) Create(ctx context.Context, entry *entity.JournalEntry) error {
+	if err := entry.Validate(); err != nil {
+		return err
+	}
 	queryEntry := `INSERT INTO journal_entries (
 		id, company_id, account_id, transaction_id, entry_date, description, created_at
 	) VALUES (

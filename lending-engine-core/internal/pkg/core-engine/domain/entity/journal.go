@@ -1,9 +1,13 @@
 package entity
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/oklog/ulid/v2"
+
+	"github.com/crediq/core/pkg/util/decimal"
 )
 
 type JournalEntry struct {
@@ -55,4 +59,47 @@ func BuildJournalLine(entryID, glAccountCode, entryType, amount string) JournalL
 		Amount:        amount,
 		CreatedAt:     time.Now(),
 	}
+}
+
+// ErrUnbalancedJournal is returned for a journal entry that is not a valid double entry.
+var ErrUnbalancedJournal = errors.New("journal entry is not a balanced double entry")
+
+// Validate checks that the entry is a valid double entry: it has lines, every line belongs to it,
+// names a GL code, is DEBIT or CREDIT with a non-negative decimal amount, and debits equal credits
+// exactly. The repository calls it before writing; the database enforces the same at commit.
+func (e *JournalEntry) Validate() error {
+	if e == nil {
+		return fmt.Errorf("%w: entry is nil", ErrUnbalancedJournal)
+	}
+	if len(e.Lines) == 0 {
+		return fmt.Errorf("%w: entry %s has no lines", ErrUnbalancedJournal, e.ID)
+	}
+	debits, credits := decimal.Zero(), decimal.Zero()
+	for i, l := range e.Lines {
+		if l.EntryID != e.ID {
+			return fmt.Errorf("%w: line %d belongs to entry %q, not %q", ErrUnbalancedJournal, i, l.EntryID, e.ID)
+		}
+		if l.GLAccountCode == "" {
+			return fmt.Errorf("%w: line %d has no GL account code", ErrUnbalancedJournal, i)
+		}
+		amount, err := decimal.Parse(l.Amount)
+		if err != nil {
+			return fmt.Errorf("%w: line %d amount %q: %v", ErrUnbalancedJournal, i, l.Amount, err)
+		}
+		if amount.IsNegative() {
+			return fmt.Errorf("%w: line %d amount %s is negative", ErrUnbalancedJournal, i, l.Amount)
+		}
+		switch l.EntryType {
+		case "DEBIT":
+			debits = debits.Add(amount)
+		case "CREDIT":
+			credits = credits.Add(amount)
+		default:
+			return fmt.Errorf("%w: line %d side %q is neither DEBIT nor CREDIT", ErrUnbalancedJournal, i, l.EntryType)
+		}
+	}
+	if !debits.Equal(credits) {
+		return fmt.Errorf("%w: entry %s debits %s, credits %s", ErrUnbalancedJournal, e.ID, decimal.Format(debits), decimal.Format(credits))
+	}
+	return nil
 }
