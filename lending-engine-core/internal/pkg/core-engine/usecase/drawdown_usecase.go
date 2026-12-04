@@ -37,11 +37,14 @@ func (u *drawdownUsecaseImpl) Authorize(ctx context.Context, accountID string, a
 			return fmt.Errorf("account not found")
 		}
 
-		id, err := account.AuthorizeDrawdown(amount)
+		drawdown, err := account.AuthorizeDrawdown(amount)
 		if err != nil {
 			return err
 		}
-		drawdownID = id
+		drawdownID = drawdown.ID
+		if err := uow.DrawdownRepo().Create(ctx, drawdown); err != nil {
+			return fmt.Errorf("failed to save drawdown: %w", err)
+		}
 
 		if err := uow.AccountRepo().Update(ctx, account); err != nil {
 			return fmt.Errorf("failed to update account: %w", err)
@@ -76,9 +79,17 @@ func (u *drawdownUsecaseImpl) Settle(ctx context.Context, accountID string, draw
 			return fmt.Errorf("account not found")
 		}
 
-		txn, err := account.SettleDrawdown(amount, drawdownID)
+		// The authorization must exist for this account, still be open, and cover the amount.
+		drawdown, err := uow.DrawdownRepo().GetByIDForUpdate(ctx, account.CompanyID, account.ID, drawdownID)
 		if err != nil {
 			return err
+		}
+		txn, err := account.SettleDrawdown(drawdown, amount)
+		if err != nil {
+			return err
+		}
+		if err := uow.DrawdownRepo().Update(ctx, drawdown); err != nil {
+			return fmt.Errorf("failed to update drawdown: %w", err)
 		}
 
 		if err := uow.TransactionRepo().Create(ctx, txn); err != nil {

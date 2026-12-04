@@ -17,6 +17,11 @@ import (
 )
 
 var ErrMaxRestructureExceeded = errors.New("lending-engine-core:max restructure exceeded")
+var ErrInsufficientLimit = errors.New("lending-engine-core:insufficient available limit")
+var ErrDrawdownNotSupported = errors.New("lending-engine-core:drawdowns are only supported on STATEMENT_BASED accounts")
+var ErrDrawdownNotFound = errors.New("lending-engine-core:drawdown not found error")
+var ErrDrawdownNotAuthorized = errors.New("lending-engine-core:drawdown is not in AUTHORIZED state")
+var ErrDrawdownAmountExceeded = errors.New("lending-engine-core:settlement amount exceeds the authorized amount")
 var ErrCurrencyMismatch = errors.New("lending-engine-core:currency mismatch")
 var ErrSimulationProductOrigination = errors.New("this product is simulation-only and cannot be used for account origination")
 
@@ -1393,10 +1398,17 @@ func (c *CreditAccount) WriteOff(now time.Time) error {
 	return nil
 }
 
-// AuthorizeDrawdown reserves the amount if available
-func (c *CreditAccount) AuthorizeDrawdown(amount float64) (string, error) {
+// AuthorizeDrawdown reserves part of the available limit and returns the authorization hold.
+// The hold is closed by exactly one SettleDrawdown call.
+func (c *CreditAccount) AuthorizeDrawdown(amount float64) (*entity.Drawdown, error) {
+	if c.RepaymentStructure != string(valueobject.RepaymentStructureStatement) {
+		return nil, ErrDrawdownNotSupported
+	}
 	if c.State != valueobject.AccountStateActive {
-		return "", fmt.Errorf("account is not active")
+		return nil, fmt.Errorf("account is not active")
+	}
+	if amount <= 0 {
+		return nil, fmt.Errorf("drawdown amount must be positive")
 	}
 
 	limit, _ := strconv.ParseFloat(c.CreditLimit, 64)
@@ -1405,48 +1417,64 @@ func (c *CreditAccount) AuthorizeDrawdown(amount float64) (string, error) {
 
 	available := limit - balance - reserved
 	if amount > available {
-		return "", fmt.Errorf("insufficient available limit: available %f, requested %f", available, amount)
+		return nil, fmt.Errorf("%w: available %.4f, requested %.4f", ErrInsufficientLimit, available, amount)
 	}
 
-	newReserved := reserved + amount
-	c.ReservedAmount = strconv.FormatFloat(newReserved, 'f', 4, 64)
+	c.ReservedAmount = strconv.FormatFloat(reserved+amount, 'f', 4, 64)
 	c.UpdatedAt = time.Now()
 
-	return ulid.Make().String(), nil
+	return entity.BuildDrawdown(c.CompanyID, c.ID, strconv.FormatFloat(amount, 'f', 4, 64)), nil
 }
 
-// SettleDrawdown settles the authorization hold
-func (c *CreditAccount) SettleDrawdown(amount float64, drawdownID string) (*entity.CreditTransaction, error) {
+// SettleDrawdown closes an authorization hold and books the amount actually charged.
+// The drawdown must belong to this account and still be AUTHORIZED, and the amount may not
+// exceed what was authorized. The whole hold is released, so settling for less frees the rest.
+func (c *CreditAccount) SettleDrawdown(drawdown *entity.Drawdown, amount float64) (*entity.CreditTransaction, error) {
+	if drawdown == nil || drawdown.AccountID != c.ID || drawdown.CompanyID != c.CompanyID {
+		return nil, ErrDrawdownNotFound
+	}
 	if c.State != valueobject.AccountStateActive {
 		return nil, fmt.Errorf("account is not active")
+	}
+	if drawdown.Status != valueobject.DrawdownStatusAuthorized {
+		return nil, fmt.Errorf("%w: current status %s", ErrDrawdownNotAuthorized, drawdown.Status)
+	}
+	if amount <= 0 {
+		return nil, fmt.Errorf("settlement amount must be positive")
+	}
+	authorized, _ := strconv.ParseFloat(drawdown.Amount, 64)
+	if amount > authorized+0.00005 {
+		return nil, fmt.Errorf("%w: settling %.4f against an authorization of %.4f", ErrDrawdownAmountExceeded, amount, authorized)
 	}
 
 	reserved, _ := strconv.ParseFloat(c.ReservedAmount, 64)
 	balance, _ := strconv.ParseFloat(c.EodBalancePrincipal, 64)
 
-	// Deduct from reserved amount, capping at 0
-	newReserved := reserved - amount
+	newReserved := reserved - authorized
 	if newReserved < 0 {
 		newReserved = 0
 	}
 	c.ReservedAmount = strconv.FormatFloat(newReserved, 'f', 4, 64)
+	c.EodBalancePrincipal = strconv.FormatFloat(balance+amount, 'f', 4, 64)
 
-	// Add to balance
-	newBalance := balance + amount
-	c.EodBalancePrincipal = strconv.FormatFloat(newBalance, 'f', 4, 64)
-
-	// Update original principal
 	orig, _ := strconv.ParseFloat(c.OriginalPrincipal, 64)
 	c.OriginalPrincipal = strconv.FormatFloat(orig+amount, 'f', 4, 64)
 
-	c.UpdatedAt = time.Now()
+	now := time.Now()
+	c.UpdatedAt = now
 
 	amtStr := strconv.FormatFloat(amount, 'f', 4, 64)
 	transaction := entity.BuildCreditTransaction(c.CompanyID, c.ID, valueobject.EntryTypeDebit, valueobject.TransactionTypeDisbursement, amtStr, c.CurrencyCode, txnDescDrawdown)
-	transaction.DrawdownID = &drawdownID
+	transaction.DrawdownID = &drawdown.ID
+
+	drawdown.Status = valueobject.DrawdownStatusSettled
+	drawdown.SettledAmount = &amtStr
+	drawdown.TransactionID = &transaction.ID
+	drawdown.SettledAt = &now
+	drawdown.UpdatedAt = now
 
 	c.RaiseEvent(event.NewDrawdownSettled(
-		drawdownID,
+		drawdown.ID,
 		transaction.ID,
 		c.ID,
 		c.CompanyID,

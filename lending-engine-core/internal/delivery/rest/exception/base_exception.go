@@ -14,6 +14,10 @@ import (
 var unprocessableErrors = []error{
 	aggregate.ErrSimulationProductOrigination,
 	aggregate.ErrCurrencyMismatch,
+	aggregate.ErrInsufficientLimit,
+	aggregate.ErrDrawdownNotSupported,
+	aggregate.ErrDrawdownNotAuthorized,
+	aggregate.ErrDrawdownAmountExceeded,
 }
 
 func HandleError(ctx context.Context, err error) *response.ApiResponse {

@@ -32,6 +32,26 @@ func (_m *UnitOfWork) AccountRepo() repository.AccountRepository {
 	return r0
 }
 
+// DrawdownRepo provides a mock function with no fields
+func (_m *UnitOfWork) DrawdownRepo() repository.DrawdownRepository {
+	ret := _m.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for DrawdownRepo")
+	}
+
+	var r0 repository.DrawdownRepository
+	if rf, ok := ret.Get(0).(func() repository.DrawdownRepository); ok {
+		r0 = rf()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(repository.DrawdownRepository)
+		}
+	}
+
+	return r0
+}
+
 // FundingAllocationRepo provides a mock function with no fields
 func (_m *UnitOfWork) FundingAllocationRepo() repository.FundingAllocationRepository {
 	ret := _m.Called()

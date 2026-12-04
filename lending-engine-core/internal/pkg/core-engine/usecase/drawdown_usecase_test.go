@@ -2,7 +2,6 @@ package usecase_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
@@ -14,192 +13,166 @@ import (
 	"github.com/crediq/core/internal/pkg/core-engine/usecase"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
-func TestDrawdownUsecase_Authorize(t *testing.T) {
-	mapper := integration.NewOutboxMapper(integration.DefaultMappers()...)
+type drawdownHarness struct {
+	txManager    *mocks.TransactionManager
+	uow          *mocks.UnitOfWork
+	accountRepo  *mocks.AccountRepository
+	drawdownRepo *mocks.DrawdownRepository
+	txnRepo      *mocks.TransactionRepository
+	journalRepo  *mocks.JournalRepository
+	fundingRepo  *mocks.FundingRepository
+	outboxRepo   *mocks.OutboxRepository
 
-	tests := []struct {
-		name      string
-		setupMocks func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, outboxRepo *mocks.OutboxRepository)
-		accountID string
-		amount    float64
-		check     func(t *testing.T, drawdownID string, err error)
-	}{
-		{
-			name: "Authorize - Success",
-			setupMocks: func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, outboxRepo *mocks.OutboxRepository) {
-				account := &aggregate.CreditAccount{
-					ID:                  "acc-123",
-					CompanyID:           "comp-456",
-					State:               valueobject.AccountStateActive,
-					CreditLimit:         "10000.0000",
-					EodBalancePrincipal: "2000.0000",
-					ReservedAmount:      "0.0000",
-				}
-				accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-123").Return(account, nil).Once()
-				accountRepo.On("Update", mock.Anything, account).Return(nil).Once()
-				outboxRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
+	closureErr error
+	savedTxns  []entity.CreditTransaction
+}
 
-				uow.On("AccountRepo").Return(accountRepo)
-				uow.On("OutboxRepo").Return(outboxRepo)
-
-				txManager.On("ExecuteInTx", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
-					fn := args.Get(1).(func(repository.UnitOfWork) error)
-					err := fn(uow)
-					assert.NoError(t, err)
-				}).Return(nil).Once()
-			},
-			accountID: "acc-123",
-			amount:    1000.0,
-			check: func(t *testing.T, drawdownID string, err error) {
-				assert.NoError(t, err)
-				assert.NotEmpty(t, drawdownID)
-			},
-		},
-		{
-			name: "Authorize - Failure (insufficient limit)",
-			setupMocks: func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, outboxRepo *mocks.OutboxRepository) {
-				account := &aggregate.CreditAccount{
-					ID:                  "acc-123",
-					CompanyID:           "comp-456",
-					State:               valueobject.AccountStateActive,
-					CreditLimit:         "1000.0000",
-					EodBalancePrincipal: "900.0000",
-					ReservedAmount:      "50.0000",
-				}
-				accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-123").Return(account, nil).Once()
-				uow.On("AccountRepo").Return(accountRepo).Once()
-
-				txManager.On("ExecuteInTx", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
-					fn := args.Get(1).(func(repository.UnitOfWork) error)
-					err := fn(uow)
-					assert.Error(t, err)
-				}).Return(errors.New("insufficient available limit")).Once()
-			},
-			accountID: "acc-123",
-			amount:    100.0,
-			check: func(t *testing.T, drawdownID string, err error) {
-				assert.Error(t, err)
-				assert.Empty(t, drawdownID)
-			},
-		},
+func newDrawdownHarness(account *aggregate.CreditAccount) *drawdownHarness {
+	h := &drawdownHarness{
+		txManager:    &mocks.TransactionManager{},
+		uow:          &mocks.UnitOfWork{},
+		accountRepo:  &mocks.AccountRepository{},
+		drawdownRepo: &mocks.DrawdownRepository{},
+		txnRepo:      &mocks.TransactionRepository{},
+		journalRepo:  &mocks.JournalRepository{},
+		fundingRepo:  &mocks.FundingRepository{},
+		outboxRepo:   &mocks.OutboxRepository{},
 	}
+	h.accountRepo.On("GetByIDForUpdate", mock.Anything, account.ID).Return(account, nil)
+	h.accountRepo.On("Update", mock.Anything, mock.Anything).Return(nil).Maybe()
+	h.outboxRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Maybe()
+	h.journalRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Maybe()
+	h.txnRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		h.savedTxns = append(h.savedTxns, *args.Get(1).(*entity.CreditTransaction))
+	}).Return(nil).Maybe()
+	h.fundingRepo.On("ListSourcesByCompanyAndCurrency", mock.Anything, mock.Anything, mock.Anything).Return([]aggregate.FundingSource{
+		{ID: "f-1", CompanyID: account.CompanyID, CurrencyCode: "IDR", TotalFacilityLimit: "100000000.0000", UtilizedFacility: "0.0000"},
+	}, nil).Maybe()
+	h.fundingRepo.On("ListAllocationsByAccountID", mock.Anything, mock.Anything).Return([]entity.FundingAllocation(nil), nil).Maybe()
+	h.fundingRepo.On("CreateAllocation", mock.Anything, mock.Anything).Return(nil).Maybe()
+	h.fundingRepo.On("UpdateSource", mock.Anything, mock.Anything).Return(nil).Maybe()
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			txManager := &mocks.TransactionManager{}
-			uow := &mocks.UnitOfWork{}
-			accountRepo := &mocks.AccountRepository{}
-			outboxRepo := &mocks.OutboxRepository{}
+	h.uow.On("AccountRepo").Return(h.accountRepo)
+	h.uow.On("DrawdownRepo").Return(h.drawdownRepo)
+	h.uow.On("TransactionRepo").Return(h.txnRepo)
+	h.uow.On("JournalRepo").Return(h.journalRepo)
+	h.uow.On("FundingRepo").Return(h.fundingRepo)
+	h.uow.On("OutboxRepo").Return(h.outboxRepo)
+	h.txManager.On("ExecuteInTx", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		fn := args.Get(1).(func(repository.UnitOfWork) error)
+		h.closureErr = fn(h.uow)
+	}).Return(nil)
+	return h
+}
 
-			tt.setupMocks(txManager, uow, accountRepo, outboxRepo)
+func (h *drawdownHarness) usecase() usecase.DrawdownUsecase {
+	return usecase.NewDrawdownUsecase(h.txManager, integration.NewOutboxMapper(integration.DefaultMappers()...))
+}
 
-			uc := usecase.NewDrawdownUsecase(txManager, mapper)
-			drawdownID, err := uc.Authorize(context.Background(), tt.accountID, tt.amount)
-
-			tt.check(t, drawdownID, err)
-
-			txManager.AssertExpectations(t)
-			uow.AssertExpectations(t)
-			accountRepo.AssertExpectations(t)
-			outboxRepo.AssertExpectations(t)
-		})
+func card() *aggregate.CreditAccount {
+	return &aggregate.CreditAccount{
+		ID: "card-1", CompanyID: "co-1", State: valueobject.AccountStateActive, CurrencyCode: "IDR",
+		RepaymentStructure: string(valueobject.RepaymentStructureStatement),
+		CreditLimit:        "1000000.0000", EodBalancePrincipal: "0.0000", ReservedAmount: "0.0000", OriginalPrincipal: "0.0000",
 	}
 }
 
-func TestDrawdownUsecase_Settle(t *testing.T) {
-	mapper := integration.NewOutboxMapper(integration.DefaultMappers()...)
+func TestDrawdownUsecase_Authorize_SavesTheHold(t *testing.T) {
+	account := card()
+	h := newDrawdownHarness(account)
+	var saved *entity.Drawdown
+	h.drawdownRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		saved = args.Get(1).(*entity.Drawdown)
+	}).Return(nil)
 
-	tests := []struct {
-		name      string
-		setupMocks func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, txnRepo *mocks.TransactionRepository, journalRepo *mocks.JournalRepository, fundingRepo *mocks.FundingRepository, outboxRepo *mocks.OutboxRepository)
-		accountID string
-		drawdownID string
-		amount    float64
-		check     func(t *testing.T, err error)
-	}{
-		{
-			name: "Settle - Success",
-			setupMocks: func(txManager *mocks.TransactionManager, uow *mocks.UnitOfWork, accountRepo *mocks.AccountRepository, txnRepo *mocks.TransactionRepository, journalRepo *mocks.JournalRepository, fundingRepo *mocks.FundingRepository, outboxRepo *mocks.OutboxRepository) {
-				account := &aggregate.CreditAccount{
-					ID:                       "acc-123",
-					CompanyID:                "comp-456",
-					State:                    valueobject.AccountStateActive,
-					CreditLimit:              "10000.0000",
-					EodBalancePrincipal:      "2000.0000",
-					ReservedAmount:           "1000.0000",
-					CurrencyCode:             "IDR",
-					EnableJournalEntries:     true,
-					GLCashAccountCode:        "1001",
-					GLPrincipalPortfolioCode: "1010",
-				}
-				fundingSources := []aggregate.FundingSource{
-					{
-						ID:                 "f-1",
-						CompanyID:          "comp-456",
-						CurrencyCode:       "IDR",
-						TotalFacilityLimit: "10000.0000",
-						UtilizedFacility:   "0.0000",
-					},
-				}
+	id, err := h.usecase().Authorize(context.Background(), "card-1", 400000)
 
-				accountRepo.On("GetByIDForUpdate", mock.Anything, "acc-123").Return(account, nil).Once()
-				txnRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
-				journalRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
-				accountRepo.On("Update", mock.Anything, account).Return(nil).Once()
-				outboxRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
+	require.NoError(t, err)
+	require.NoError(t, h.closureErr)
+	require.NotNil(t, saved)
+	assert.Equal(t, saved.ID, id)
+	assert.Equal(t, valueobject.DrawdownStatusAuthorized, saved.Status)
+	assert.Equal(t, "400000.0000", saved.Amount)
+	assert.Equal(t, "400000.0000", account.ReservedAmount)
+}
 
-				fundingRepo.On("ListSourcesByCompanyAndCurrency", mock.Anything, "comp-456", "IDR").Return(fundingSources, nil).Once()
-				fundingRepo.On("ListAllocationsByAccountID", mock.Anything, "acc-123").Return([]entity.FundingAllocation(nil), nil).Once()
-				fundingRepo.On("CreateAllocation", mock.Anything, mock.Anything).Return(nil).Once()
-				fundingRepo.On("UpdateSource", mock.Anything, mock.Anything).Return(nil).Once()
+// F-14: going over the limit is a rule violation the caller can fix, and nothing is saved.
+func TestDrawdownUsecase_Authorize_OverLimitSavesNothing(t *testing.T) {
+	account := card()
+	h := newDrawdownHarness(account)
 
-				uow.On("AccountRepo").Return(accountRepo)
-				uow.On("TransactionRepo").Return(txnRepo)
-				uow.On("JournalRepo").Return(journalRepo)
-				uow.On("FundingRepo").Return(fundingRepo)
-				uow.On("OutboxRepo").Return(outboxRepo)
+	_, _ = h.usecase().Authorize(context.Background(), "card-1", 1500000)
 
-				txManager.On("ExecuteInTx", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
-					fn := args.Get(1).(func(repository.UnitOfWork) error)
-					err := fn(uow)
-					assert.NoError(t, err)
-				}).Return(nil).Once()
-			},
-			accountID: "acc-123",
-			drawdownID: "dd-123",
-			amount:    1000.0,
-			check: func(t *testing.T, err error) {
-				assert.NoError(t, err)
-			},
-		},
-	}
+	require.Error(t, h.closureErr)
+	assert.ErrorIs(t, h.closureErr, aggregate.ErrInsufficientLimit)
+	h.drawdownRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	assert.Equal(t, "0.0000", account.ReservedAmount)
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			txManager := &mocks.TransactionManager{}
-			uow := &mocks.UnitOfWork{}
-			accountRepo := &mocks.AccountRepository{}
-			txnRepo := &mocks.TransactionRepository{}
-			journalRepo := &mocks.JournalRepository{}
-			fundingRepo := &mocks.FundingRepository{}
-			outboxRepo := &mocks.OutboxRepository{}
+func TestDrawdownUsecase_Settle_ClosesTheHoldOnce(t *testing.T) {
+	account := card()
+	account.ReservedAmount = "400000.0000"
+	h := newDrawdownHarness(account)
+	hold := entity.BuildDrawdown("co-1", "card-1", "400000.0000")
+	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", hold.ID).Return(hold, nil)
+	h.drawdownRepo.On("Update", mock.Anything, hold).Return(nil)
 
-			tt.setupMocks(txManager, uow, accountRepo, txnRepo, journalRepo, fundingRepo, outboxRepo)
+	err := h.usecase().Settle(context.Background(), "card-1", hold.ID, 300000)
 
-			uc := usecase.NewDrawdownUsecase(txManager, mapper)
-			err := uc.Settle(context.Background(), tt.accountID, tt.drawdownID, tt.amount)
+	require.NoError(t, err)
+	require.NoError(t, h.closureErr)
+	assert.Equal(t, valueobject.DrawdownStatusSettled, hold.Status)
+	assert.Equal(t, "300000.0000", account.EodBalancePrincipal)
+	assert.Equal(t, "0.0000", account.ReservedAmount)
+	require.Len(t, h.savedTxns, 1)
+	assert.Equal(t, "300000.0000", h.savedTxns[0].Amount)
+	require.NotNil(t, h.savedTxns[0].DrawdownID)
+	assert.Equal(t, hold.ID, *h.savedTxns[0].DrawdownID)
+}
 
-			tt.check(t, err)
+// F-05: an id that was never authorized must be refused, with nothing written.
+func TestDrawdownUsecase_Settle_UnknownDrawdownIsRefused(t *testing.T) {
+	account := card()
+	h := newDrawdownHarness(account)
+	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", "NEVER-AUTHORIZED").Return(nil, aggregate.ErrDrawdownNotFound)
 
-			txManager.AssertExpectations(t)
-			uow.AssertExpectations(t)
-			accountRepo.AssertExpectations(t)
-			txnRepo.AssertExpectations(t)
-			journalRepo.AssertExpectations(t)
-			fundingRepo.AssertExpectations(t)
-			outboxRepo.AssertExpectations(t)
-		})
-	}
+	_ = h.usecase().Settle(context.Background(), "card-1", "NEVER-AUTHORIZED", 900000)
+
+	require.Error(t, h.closureErr)
+	assert.ErrorIs(t, h.closureErr, aggregate.ErrDrawdownNotFound)
+	assert.Empty(t, h.savedTxns)
+	assert.Equal(t, "0.0000", account.EodBalancePrincipal)
+}
+
+func TestDrawdownUsecase_Settle_SecondSettlementIsRefused(t *testing.T) {
+	account := card()
+	h := newDrawdownHarness(account)
+	hold := entity.BuildDrawdown("co-1", "card-1", "400000.0000")
+	hold.Status = valueobject.DrawdownStatusSettled
+	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", hold.ID).Return(hold, nil)
+
+	_ = h.usecase().Settle(context.Background(), "card-1", hold.ID, 400000)
+
+	require.Error(t, h.closureErr)
+	assert.ErrorIs(t, h.closureErr, aggregate.ErrDrawdownNotAuthorized)
+	assert.Empty(t, h.savedTxns)
+	assert.Equal(t, "0.0000", account.EodBalancePrincipal)
+}
+
+func TestDrawdownUsecase_Settle_AboveAuthorizationIsRefused(t *testing.T) {
+	account := card()
+	account.ReservedAmount = "100000.0000"
+	h := newDrawdownHarness(account)
+	hold := entity.BuildDrawdown("co-1", "card-1", "100000.0000")
+	h.drawdownRepo.On("GetByIDForUpdate", mock.Anything, "co-1", "card-1", hold.ID).Return(hold, nil)
+
+	_ = h.usecase().Settle(context.Background(), "card-1", hold.ID, 900000)
+
+	require.Error(t, h.closureErr)
+	assert.ErrorIs(t, h.closureErr, aggregate.ErrDrawdownAmountExceeded)
+	assert.Empty(t, h.savedTxns)
+	assert.Equal(t, valueobject.DrawdownStatusAuthorized, hold.Status)
 }

@@ -51,6 +51,10 @@ func (u *sqlxUnitOfWork) JournalRepo() JournalRepository {
 	return NewJournalRepository(u.ext)
 }
 
+func (u *sqlxUnitOfWork) DrawdownRepo() DrawdownRepository {
+	return NewDrawdownRepository(u.ext)
+}
+
 func (u *sqlxUnitOfWork) ProductRepo() ProductRepository {
 	return NewProductRepository(u.ext)
 }

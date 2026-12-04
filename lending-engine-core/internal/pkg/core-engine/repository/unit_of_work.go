@@ -20,6 +20,7 @@ type UnitOfWork interface {
 	// FundingAllocationRepo returns a focused repository for FundingAllocation entities.
 	FundingAllocationRepo() FundingAllocationRepository
 	JournalRepo() JournalRepository
+	DrawdownRepo() DrawdownRepository
 	ProductRepo() ProductRepository
 }
 
