@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
@@ -58,18 +59,26 @@ func (r *accountRepositoryImpl) Create(ctx context.Context, account *aggregate.C
 }
 
 func (r *accountRepositoryImpl) GetByID(ctx context.Context, id string) (*aggregate.CreditAccount, error) {
-	query := `SELECT * FROM credit_accounts WHERE id = $1`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM credit_accounts WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var account aggregate.CreditAccount
-	if err := sqlx.GetContext(ctx, r.ext, &account, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &account, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &account, nil
 }
 
 func (r *accountRepositoryImpl) GetByIDForUpdate(ctx context.Context, id string) (*aggregate.CreditAccount, error) {
-	query := `SELECT * FROM credit_accounts WHERE id = $1 FOR UPDATE`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM credit_accounts WHERE id = $1 AND ($2::text = '' OR company_id = $2) FOR UPDATE`
 	var account aggregate.CreditAccount
-	if err := sqlx.GetContext(ctx, r.ext, &account, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &account, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &account, nil
@@ -123,9 +132,13 @@ func (r *accountRepositoryImpl) Update(ctx context.Context, account *aggregate.C
 func (r *accountRepositoryImpl) ListActiveAccounts(ctx context.Context) ([]aggregate.CreditAccount, error) {
 	// Include DEFAULT and FROZEN so EOD keeps updating DaysPastDue.
 	// WRITE_OFF, CLOSED, and PENDING are excluded: they need no daily batch processing.
-	query := `SELECT * FROM credit_accounts WHERE state IN ('ACTIVE', 'IN_ARREARS', 'DEFAULT', 'FROZEN')`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM credit_accounts WHERE state IN ('ACTIVE', 'IN_ARREARS', 'DEFAULT', 'FROZEN') AND ($1::text = '' OR company_id = $1)`
 	var accounts []aggregate.CreditAccount
-	if err := sqlx.SelectContext(ctx, r.ext, &accounts, query); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &accounts, query, scope); err != nil {
 		return nil, err
 	}
 	return accounts, nil

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
@@ -57,9 +58,13 @@ func (r *fundingRepositoryImpl) CreateSource(ctx context.Context, source *aggreg
 }
 
 func (r *fundingRepositoryImpl) GetSourceByID(ctx context.Context, id string) (*aggregate.FundingSource, error) {
-	query := `SELECT * FROM funding_sources WHERE id = $1`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM funding_sources WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var source aggregate.FundingSource
-	if err := sqlx.GetContext(ctx, r.ext, &source, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &source, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &source, nil
@@ -94,9 +99,13 @@ func (r *fundingRepositoryImpl) CreateAllocation(ctx context.Context, allocation
 }
 
 func (r *fundingRepositoryImpl) ListAllocationsByAccountID(ctx context.Context, accountID string) ([]entity.FundingAllocation, error) {
-	query := `SELECT * FROM funding_allocations WHERE account_id = $1 AND status = 'ACTIVE' ORDER BY created_at ASC`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM funding_allocations WHERE account_id = $1 AND status = 'ACTIVE' AND ($2::text = '' OR company_id = $2) ORDER BY created_at ASC`
 	var allocations []entity.FundingAllocation
-	if err := sqlx.SelectContext(ctx, r.ext, &allocations, query, accountID); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &allocations, query, accountID, scope); err != nil {
 		return nil, err
 	}
 	return allocations, nil

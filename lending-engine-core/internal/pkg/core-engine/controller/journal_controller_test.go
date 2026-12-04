@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/crediq/core/api/middleware"
 	"github.com/crediq/core/internal/pkg/core-engine/controller"
 	"github.com/crediq/core/internal/pkg/core-engine/domain/entity"
+	"github.com/crediq/core/pkg/contextdecorator"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -25,36 +27,81 @@ func (m *mockJournalUsecase) ListJournalEntries(ctx context.Context, companyID s
 	return args.Get(0).([]entity.JournalEntry), args.Error(1)
 }
 
+func journalRequest(url, tenantID, role string) *http.Request {
+	req := httptest.NewRequest("GET", url, nil)
+	ctx := req.Context()
+	if tenantID != "" {
+		ctx = contextdecorator.NewContextDecorator().SetCompanyIDCtx(ctx, tenantID)
+	}
+	if role != "" {
+		ctx = middleware.WithAuthClaims(ctx, &middleware.AuthClaims{UserID: "u1", CompanyID: tenantID, Role: role})
+	}
+	return req.WithContext(ctx)
+}
+
 func TestJournalController_Handle(t *testing.T) {
 	tests := []struct {
 		name           string
-		companyID      string
-		accountID      string
+		url            string
+		tenantID       string
+		role           string
 		setupMocks     func(m *mockJournalUsecase)
 		expectedStatus int
 	}{
 		{
-			name:      "Success",
-			companyID: "comp_123",
-			accountID: "acc_123",
+			name:     "uses the tenant from the context, no query parameter needed",
+			url:      "/journal-entries?account_id=acc_1",
+			tenantID: "comp_1", role: "OPS",
 			setupMocks: func(m *mockJournalUsecase) {
-				m.On("ListJournalEntries", mock.Anything, "comp_123", "acc_123").Return([]entity.JournalEntry{}, nil).Once()
+				m.On("ListJournalEntries", mock.Anything, "comp_1", "acc_1").Return([]entity.JournalEntry{}, nil).Once()
 			},
 			expectedStatus: http.StatusOK,
 		},
 		{
-			name:           "Failure - missing company ID",
-			companyID:      "",
-			accountID:      "acc_123",
+			name:     "a company_id equal to the tenant is accepted",
+			url:      "/journal-entries?company_id=comp_1",
+			tenantID: "comp_1", role: "OPS",
+			setupMocks: func(m *mockJournalUsecase) {
+				m.On("ListJournalEntries", mock.Anything, "comp_1", "").Return([]entity.JournalEntry{}, nil).Once()
+			},
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:     "another company_id is refused for a non-admin (F-09)",
+			url:      "/journal-entries?company_id=comp_2",
+			tenantID: "comp_1", role: "OPS",
+			setupMocks:     func(m *mockJournalUsecase) {},
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			name:     "another company_id is refused when there is no authenticated user",
+			url:      "/journal-entries?company_id=comp_2",
+			tenantID: "comp_1", role: "",
+			setupMocks:     func(m *mockJournalUsecase) {},
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			name:     "an ADMIN may name another company",
+			url:      "/journal-entries?company_id=comp_2",
+			tenantID: "comp_1", role: "ADMIN",
+			setupMocks: func(m *mockJournalUsecase) {
+				m.On("ListJournalEntries", mock.Anything, "comp_2", "").Return([]entity.JournalEntry{}, nil).Once()
+			},
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:           "no tenant at all is a bad request",
+			url:            "/journal-entries",
+			tenantID:       "",
 			setupMocks:     func(m *mockJournalUsecase) {},
 			expectedStatus: http.StatusBadRequest,
 		},
 		{
-			name:      "Failure - usecase error",
-			companyID: "comp_123",
-			accountID: "acc_123",
+			name:     "usecase error is a 500",
+			url:      "/journal-entries",
+			tenantID: "comp_1", role: "OPS",
 			setupMocks: func(m *mockJournalUsecase) {
-				m.On("ListJournalEntries", mock.Anything, "comp_123", "acc_123").Return(nil, errors.New("some error")).Once()
+				m.On("ListJournalEntries", mock.Anything, "comp_1", "").Return(nil, errors.New("some error")).Once()
 			},
 			expectedStatus: http.StatusInternalServerError,
 		},
@@ -64,24 +111,10 @@ func TestJournalController_Handle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := &mockJournalUsecase{}
 			tt.setupMocks(m)
-
 			ctrl := controller.NewJournalController(m)
 
-			url := "/journal-entries"
-			if tt.companyID != "" {
-				url += "?company_id=" + tt.companyID
-			}
-			if tt.accountID != "" {
-				if tt.companyID == "" {
-					url += "?account_id=" + tt.accountID
-				} else {
-					url += "&account_id=" + tt.accountID
-				}
-			}
-
-			req := httptest.NewRequest("GET", url, nil)
 			w := httptest.NewRecorder()
-			ctrl.Handle(w, req)
+			ctrl.Handle(w, journalRequest(tt.url, tt.tenantID, tt.role))
 
 			assert.Equal(t, tt.expectedStatus, w.Code)
 			m.AssertExpectations(t)

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/jmoiron/sqlx"
@@ -72,27 +73,39 @@ func (r *billingStatementRepositoryImpl) Update(ctx context.Context, stmt *entit
 }
 
 func (r *billingStatementRepositoryImpl) ListByAccountID(ctx context.Context, accountID string) ([]entity.BillingStatement, error) {
-	query := `SELECT * FROM billing_statements WHERE account_id = $1 ORDER BY statement_date ASC`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM billing_statements WHERE account_id = $1 AND ($2::text = '' OR company_id = $2) ORDER BY statement_date ASC`
 	var statements []entity.BillingStatement
-	if err := sqlx.SelectContext(ctx, r.ext, &statements, query, accountID); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &statements, query, accountID, scope); err != nil {
 		return nil, err
 	}
 	return statements, nil
 }
 
 func (r *billingStatementRepositoryImpl) GetCurrentUnbilled(ctx context.Context, accountID string) (*entity.BillingStatement, error) {
-	query := `SELECT * FROM billing_statements WHERE account_id = $1 AND state = 'UNBILLED' ORDER BY statement_date DESC LIMIT 1`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM billing_statements WHERE account_id = $1 AND state = 'UNBILLED' AND ($2::text = '' OR company_id = $2) ORDER BY statement_date DESC LIMIT 1`
 	var statement entity.BillingStatement
-	if err := sqlx.GetContext(ctx, r.ext, &statement, query, accountID); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &statement, query, accountID, scope); err != nil {
 		return nil, err
 	}
 	return &statement, nil
 }
 
 func (r *billingStatementRepositoryImpl) GetByID(ctx context.Context, id string) (*entity.BillingStatement, error) {
-	query := `SELECT * FROM billing_statements WHERE id = $1`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM billing_statements WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var statement entity.BillingStatement
-	if err := sqlx.GetContext(ctx, r.ext, &statement, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &statement, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &statement, nil

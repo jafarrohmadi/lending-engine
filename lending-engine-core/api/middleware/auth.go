@@ -125,6 +125,12 @@ func VerifyJWT(token string) (*AuthClaims, error) {
 	return &claims, nil
 }
 
+// WithAuthClaims returns a context that carries the authenticated claims. RequireAuth uses it
+// after verifying a token; tests use it to act as a given user.
+func WithAuthClaims(ctx context.Context, claims *AuthClaims) context.Context {
+	return context.WithValue(ctx, claimsContextKey, claims)
+}
+
 func GetAuthClaims(ctx context.Context) (*AuthClaims, bool) {
 	c, ok := ctx.Value(claimsContextKey).(*AuthClaims)
 	return c, ok
@@ -189,7 +195,7 @@ func RequireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), claimsContextKey, claims)
+		ctx := WithAuthClaims(r.Context(), claims)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

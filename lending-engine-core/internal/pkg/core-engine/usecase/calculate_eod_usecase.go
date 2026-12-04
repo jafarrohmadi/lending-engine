@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"github.com/crediq/core/pkg/contextdecorator"
 	"context"
 	"fmt"
 	"time"
@@ -36,8 +37,12 @@ func (u *calculateEODUsecaseImpl) Execute(ctx context.Context, now time.Time) er
 		return fmt.Errorf("failed to get active accounts: %w", err)
 	}
 
+	cd := contextdecorator.NewContextDecorator()
 	for _, acc := range accounts {
-		if err := u.ExecuteForAccount(ctx, acc.ID, now); err != nil {
+		// Each account is processed inside its own company, so a system-wide run (scheduler)
+		// never reads or writes across companies within one account's transaction.
+		accountCtx := cd.SetCompanyIDCtx(ctx, acc.CompanyID)
+		if err := u.ExecuteForAccount(accountCtx, acc.ID, now); err != nil {
 			return fmt.Errorf("failed to execute EOD for account %s: %w", acc.ID, err)
 		}
 	}

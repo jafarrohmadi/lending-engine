@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/crediq/core/pkg/contextdecorator"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -78,7 +79,13 @@ func startConsumer(
 					log.Info(bgCtx, fmt.Sprintf("Processing EOD for Account ID: %s, Date: %s", eodMsg.AccountID, eodMsg.EODDate))
 
 					// Run EOD calculation inside the usecase for a single account
-					err := eodUsecase.ExecuteForAccount(bgCtx, eodMsg.AccountID, eodMsg.EODDate)
+					if eodMsg.CompanyID == "" {
+						log.Error(bgCtx, fmt.Sprintf("EOD message for Account ID %s has no company_id. Rejecting.", eodMsg.AccountID))
+						msg.Reject(false)
+						continue
+					}
+					accountCtx := contextdecorator.NewContextDecorator().SetCompanyIDCtx(bgCtx, eodMsg.CompanyID)
+					err := eodUsecase.ExecuteForAccount(accountCtx, eodMsg.AccountID, eodMsg.EODDate)
 					if err != nil {
 						log.Error(bgCtx, fmt.Sprintf("EOD process failed for Account ID: %s. Error: %v. Nacking to DLQ.", eodMsg.AccountID, err))
 						// Nack with requeue=false so it goes to dead-letter queue (DLQ)

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/crediq/core/internal/pkg/module/domain/aggregate"
@@ -48,6 +49,10 @@ func (r *productRepositoryImpl) Create(ctx context.Context, product *aggregate.C
 }
 
 func (r *productRepositoryImpl) GetByID(ctx context.Context, id string) (*aggregate.CreditProduct, error) {
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	query := `SELECT 
 		id, company_id, name, repayment_structure, currency_code, min_loan_amount, max_loan_amount,
 		min_tenor, max_tenor, max_restructure_count, interest_rate, interest_type, days_in_year,
@@ -69,9 +74,9 @@ func (r *productRepositoryImpl) GetByID(ctx context.Context, id string) (*aggreg
 		COALESCE(gl_fee_income_code, '') AS gl_fee_income_code, 
 		COALESCE(gl_bad_debt_expense_code, '') AS gl_bad_debt_expense_code, 
 		created_at, updated_at
-	FROM credit_products WHERE id = $1`
+	FROM credit_products WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var product aggregate.CreditProduct
-	if err := sqlx.GetContext(ctx, r.ext, &product, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &product, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &product, nil

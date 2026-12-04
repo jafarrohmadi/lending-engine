@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/crediq/core/internal/pkg/module/domain/aggregate"
@@ -35,9 +36,13 @@ func (r *collectionRepositoryImpl) CreateCase(ctx context.Context, cCase *aggreg
 }
 
 func (r *collectionRepositoryImpl) GetCaseByID(ctx context.Context, id string) (*aggregate.CollectionCase, error) {
-	query := `SELECT * FROM collection_cases WHERE id = $1`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM collection_cases WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var cCase aggregate.CollectionCase
-	if err := sqlx.GetContext(ctx, r.ext, &cCase, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &cCase, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &cCase, nil
@@ -63,9 +68,16 @@ func (r *collectionRepositoryImpl) CreateAction(ctx context.Context, action *ent
 }
 
 func (r *collectionRepositoryImpl) ListActionsByCaseID(ctx context.Context, caseID string) ([]entity.CollectionAction, error) {
-	query := `SELECT * FROM collection_actions WHERE collection_case_id = $1 ORDER BY created_at DESC`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT a.* FROM collection_actions a
+		JOIN collection_cases c ON c.id = a.collection_case_id
+		WHERE a.collection_case_id = $1 AND ($2::text = '' OR c.company_id = $2)
+		ORDER BY a.created_at DESC`
 	var actions []entity.CollectionAction
-	if err := sqlx.SelectContext(ctx, r.ext, &actions, query, caseID); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &actions, query, caseID, scope); err != nil {
 		return nil, err
 	}
 	return actions, nil

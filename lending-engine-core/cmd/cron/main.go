@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,7 +34,7 @@ func runCron(
 	log.Info(ctx, "Starting EOD Cron Job...")
 
 	// 1. Fetch active accounts
-	accounts, err := txManager.ReadOnlyUOW().AccountRepo().ListActiveAccounts(ctx)
+	accounts, err := txManager.ReadOnlyUOW().AccountRepo().ListActiveAccounts(tenant.WithSystemScope(ctx))
 	if err != nil {
 		log.Error(ctx, fmt.Sprintf("Failed to list active accounts: %v", err))
 		shutdown.Shutdown()

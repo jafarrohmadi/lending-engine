@@ -41,7 +41,7 @@ func TestAccountRepository_UpdatePersistsAllMutableFields(t *testing.T) {
 	acc.RestructureFeeHandling = "CAPITALIZE"
 	require.NoError(t, repo.Update(ctx, acc))
 
-	got, err := repo.GetByID(ctx, acc.ID)
+	got, err := repo.GetByID(asCompany("co-a"), acc.ID)
 	require.NoError(t, err)
 	require.Equal(t, "3000000.0000", got.OriginalPrincipal)
 	require.Equal(t, "0.0900", got.InterestRate)

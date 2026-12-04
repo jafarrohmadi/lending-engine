@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/jmoiron/sqlx"
@@ -63,18 +64,26 @@ func (r *scheduleRepositoryImpl) Update(ctx context.Context, schedule *entity.In
 }
 
 func (r *scheduleRepositoryImpl) ListByAccountID(ctx context.Context, accountID string) ([]entity.InstallmentSchedule, error) {
-	query := `SELECT * FROM installment_schedules WHERE account_id = $1 ORDER BY installment_number ASC`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM installment_schedules WHERE account_id = $1 AND ($2::text = '' OR company_id = $2) ORDER BY installment_number ASC`
 	var schedules []entity.InstallmentSchedule
-	if err := sqlx.SelectContext(ctx, r.ext, &schedules, query, accountID); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &schedules, query, accountID, scope); err != nil {
 		return nil, err
 	}
 	return schedules, nil
 }
 
 func (r *scheduleRepositoryImpl) GetByID(ctx context.Context, id string) (*entity.InstallmentSchedule, error) {
-	query := `SELECT * FROM installment_schedules WHERE id = $1`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM installment_schedules WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var schedule entity.InstallmentSchedule
-	if err := sqlx.GetContext(ctx, r.ext, &schedule, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &schedule, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &schedule, nil

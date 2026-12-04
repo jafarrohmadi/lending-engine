@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/jmoiron/sqlx"
@@ -36,18 +37,26 @@ func (r *transactionRepositoryImpl) Create(ctx context.Context, txn *entity.Cred
 }
 
 func (r *transactionRepositoryImpl) ListByAccountID(ctx context.Context, accountID string) ([]entity.CreditTransaction, error) {
-	query := `SELECT * FROM credit_transactions WHERE account_id = $1 ORDER BY created_at ASC`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM credit_transactions WHERE account_id = $1 AND ($2::text = '' OR company_id = $2) ORDER BY created_at ASC`
 	var txns []entity.CreditTransaction
-	if err := sqlx.SelectContext(ctx, r.ext, &txns, query, accountID); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &txns, query, accountID, scope); err != nil {
 		return nil, err
 	}
 	return txns, nil
 }
 
 func (r *transactionRepositoryImpl) ListByPaymentID(ctx context.Context, paymentID string) ([]entity.CreditTransaction, error) {
-	query := `SELECT * FROM credit_transactions WHERE payment_id = $1 ORDER BY created_at ASC`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM credit_transactions WHERE payment_id = $1 AND ($2::text = '' OR company_id = $2) ORDER BY created_at ASC`
 	var txns []entity.CreditTransaction
-	if err := sqlx.SelectContext(ctx, r.ext, &txns, query, paymentID); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &txns, query, paymentID, scope); err != nil {
 		return nil, err
 	}
 	return txns, nil

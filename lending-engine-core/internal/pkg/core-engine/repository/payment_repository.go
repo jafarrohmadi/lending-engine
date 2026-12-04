@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/crediq/core/pkg/tenant"
 	"context"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
@@ -45,18 +46,26 @@ func (r *paymentRepositoryImpl) Update(ctx context.Context, payment *aggregate.P
 }
 
 func (r *paymentRepositoryImpl) ListByAccountID(ctx context.Context, accountID string) ([]aggregate.Payment, error) {
-	query := `SELECT * FROM payments WHERE account_id = $1 ORDER BY created_at ASC`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM payments WHERE account_id = $1 AND ($2::text = '' OR company_id = $2) ORDER BY created_at ASC`
 	var payments []aggregate.Payment
-	if err := sqlx.SelectContext(ctx, r.ext, &payments, query, accountID); err != nil {
+	if err := sqlx.SelectContext(ctx, r.ext, &payments, query, accountID, scope); err != nil {
 		return nil, err
 	}
 	return payments, nil
 }
 
 func (r *paymentRepositoryImpl) GetByID(ctx context.Context, id string) (*aggregate.Payment, error) {
-	query := `SELECT * FROM payments WHERE id = $1`
+	scope, err := tenant.Scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT * FROM payments WHERE id = $1 AND ($2::text = '' OR company_id = $2)`
 	var payment aggregate.Payment
-	if err := sqlx.GetContext(ctx, r.ext, &payment, query, id); err != nil {
+	if err := sqlx.GetContext(ctx, r.ext, &payment, query, id, scope); err != nil {
 		return nil, err
 	}
 	return &payment, nil
