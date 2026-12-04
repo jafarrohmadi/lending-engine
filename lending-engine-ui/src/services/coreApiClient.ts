@@ -70,6 +70,20 @@ function mapAccountStatus(raw: string): AccountStatus {
   return 'ACTIVE';
 }
 
+/** A readable reason for a failed core call, so 401/403/404 are not shown as bare codes. */
+export function describeHttpError(resource: string, status: number): string {
+  switch (status) {
+    case 401:
+      return `${resource}: not signed in or the session expired (HTTP 401). Sign in again.`;
+    case 403:
+      return `${resource}: your role or company may not access this (HTTP 403).`;
+    case 404:
+      return `${resource}: not found in this company (HTTP 404).`;
+    default:
+      return `${resource}: HTTP ${status}`;
+  }
+}
+
 export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncResult> {
   const result: LiveSyncResult = {
     products: null,
@@ -82,7 +96,8 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
   const [prodRes, accRes, journalRes, colRes] = await Promise.allSettled([
     getJson(config, '/api/v1/products'),
     getJson(config, '/api/v1/credit-accounts'),
-    getJson(config, `/api/v1/journal-entries?company_id=${encodeURIComponent(config.companyId)}`),
+    // The core takes the company from the signed-in tenant (X-Company-Id); no query parameter.
+    getJson(config, '/api/v1/journal-entries'),
     getJson(config, '/api/v1/collections'),
   ]);
 
@@ -109,7 +124,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
       };
     });
   } else if (prodRes.status === 'fulfilled' && !prodRes.value.ok) {
-    result.errors.push(`products: HTTP ${prodRes.value.status}`);
+    result.errors.push(describeHttpError('products', prodRes.value.status));
   }
 
   if (accRes.status === 'fulfilled' && accRes.value.ok && Array.isArray(accRes.value.data)) {
@@ -145,7 +160,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
       };
     });
   } else if (accRes.status === 'fulfilled' && !accRes.value.ok) {
-    result.errors.push(`credit-accounts: HTTP ${accRes.value.status}`);
+    result.errors.push(describeHttpError('credit-accounts', accRes.value.status));
   }
 
   if (journalRes.status === 'fulfilled' && journalRes.value.ok && Array.isArray(journalRes.value.data)) {
@@ -165,7 +180,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
         : [],
     }));
   } else if (journalRes.status === 'fulfilled' && !journalRes.value.ok) {
-    result.errors.push(`journal-entries: HTTP ${journalRes.value.status}`);
+    result.errors.push(describeHttpError('journal-entries', journalRes.value.status));
   }
 
   if (colRes.status === 'fulfilled' && colRes.value.ok && Array.isArray(colRes.value.data)) {
@@ -182,7 +197,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
       actions: [],
     }));
   } else if (colRes.status === 'fulfilled' && !colRes.value.ok) {
-    result.errors.push(`collections: HTTP ${colRes.value.status}`);
+    result.errors.push(describeHttpError('collections', colRes.value.status));
   }
 
   return result;

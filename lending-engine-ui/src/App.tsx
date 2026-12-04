@@ -270,6 +270,12 @@ export default function App() {
           notify('401 Unauthorized — Sign in first under Settings & API');
         } else if (res.status === 403) {
           notify(`403 Forbidden — Role ${engineConfig.authUser?.role || 'current'} not authorized`);
+        } else if (res.status === 404) {
+          notify('404 Not found — the record does not exist in this company');
+        } else if (res.status === 409) {
+          notify('409 — the same request is still being processed; wait and refresh');
+        } else if (res.status === 422) {
+          notify('422 — the engine refused the request; see the API log for the reason');
         }
       } catch {
         status = 0;
