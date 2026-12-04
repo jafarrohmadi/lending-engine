@@ -1,0 +1,18 @@
+{
+  "enabled": true,
+  "name": "UI TypeScript & Contract Check on Save",
+  "description": "Runs TypeScript typechecking whenever API client or simulator files in lending-engine-ui are edited.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "lending-engine-ui/src/services/*.ts",
+      "lending-engine-ui/src/engine/*.ts",
+      "lending-engine-ui/src/utils/*.ts"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Run `npx tsc --noEmit` in `lending-engine-ui/` and verify that request/response field names still match the Go DTOs in `lending-engine-core/internal/delivery/rest/`."
+  }
+}

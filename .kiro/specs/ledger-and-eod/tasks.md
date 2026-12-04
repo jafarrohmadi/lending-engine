@@ -1,0 +1,68 @@
+# Tasks: Ledger Integrity and EOD Resilience
+Prerequisite: `security-fixes` tasks 3 and 4 are done (safety-net tests, tenant-scoped repositories).
+Rules for every task: failing test first, smallest change, full test run, one commit per fix. Owner decisions must be answered before the tasks that depend on them.
+
+Status reviewed 2026-12-04 against code and git. Migration numbers in this plan are stale; the real ones are noted.
+
+- [x] 1. Decisions (Req 1.1, 2.1)
+  - [x] 1.1 Read how `PenaltyBookingType` and the `GL*Code` fields are used. List every `TransactionType` and which have no journal mapping
+    - Posted (`journalAccountsFor`): DISBURSEMENT, REPAYMENT_PRINCIPAL/INTEREST/PENALTY/FEE, INTEREST_ACCRUAL, FEE_CHARGE (only when the restructure fee is capitalised), REVERSAL, WRITE_OFF, WRITE_OFF_INTEREST, OVERPAYMENT (since `36ee6c0`; held as advance only with `gl_advance_payment_code`). Not posted: PENALTY_ACCRUAL, WRITE_OFF_PENALTY, WRITE_OFF_FEE (cash basis). Every journal requires both GL codes; an empty code means no entry. `PenaltyBookingType` (REVENUE or CHARITY) is stored on products and accounts but never read when posting: a CHARITY product still credits penalty income.
+  - [x] 1.2 Present options and get answers: manual transactions (restrict or route through the aggregate), penalty and fee recognition (cash basis or accrual), overpayment cash journaling
+    - Answered: manual transactions restricted to FEE_CHARGE (`e69fc99`); penalty and fee on cash basis (2026-12-04); overpayment journaling approved 2026-12-04 ("fix ya sisanya").
+  - [x] 1.3 Record the answers in `security-fixes/findings.md` and in `docs/guides/gl-mapping.md`
+    - `9fcfe05` ("Recognition basis" in gl-mapping.md).
+- [x] 2. Reconciliation and invariants first (Req 3)
+  - [x] 2.1 Define the reconciliation formulas per account total after reading how each total is maintained
+    - In `lifecycle_test.go` (`reconcile`): portfolio = principal balance; interest receivable = recognised (INTEREST_ACCRUAL) - paid - written off; interest income = recognised; penalty and fee income = paid (cash basis); advance liability = advance balance; cash = completed payments - disbursed; principal = original - paid - principal-reducing overpayments; account paid totals = schedule paid totals.
+  - [x] 2.2 Implement `JournalRepository` reconciliation query and a test helper
+    - `JournalRepository.GLBalances` (tenant scoped) and the `lifecycle` helper (`2eb6ebe`).
+  - [x] 2.3 Write the lifecycle invariant test for installment, bullet and statement products, asserting balance and zero drift after every step. Record which steps fail on today's code. These are the bugs to fix
+    - `TestLifecycle_InstallmentAndBullet` (`2eb6ebe`), `TestLifecycle_Statement` (`636928c`). On the code before the fixes, only "paid in full with 50,000 extra" and "full payment reversed" failed, for PRINCIPAL_REDUCTION (F-51).
+  - [x] 2.4 Report the failures to the owner
+    - Reported 2026-12-04 in chat; F-51 fixed in `660dc9d`.
+- [x] 3. Manual transactions (Req 1)
+  - [x] 3.1 Failing test: a financial manual transaction must not leave the ledger and account totals out of agreement
+  - [x] 3.2 Implement the chosen option. Return 422 for rejected types. Commit
+    - `e69fc99`: only FEE_CHARGE is accepted; other types are 422.
+- [x] 4. Journal posting (Req 2)
+  - [x] 4.1 Failing test: reversing a mixed-component payment leaves nonzero GL movement on the wrong accounts
+  - [x] 4.2 Add `JournalRepository.ListByTransactionIDs` and `aggregate.BuildReversalJournalEntries`. Switch `ReversePaymentUsecase` to mirrors. Commit
+    - `7e3d0d0`: `BuildReversalJournalEntry` per original transaction (names differ from the plan).
+  - [x] 4.3 Failing tests for partial-payment and overpayment reversal restoring balances, schedules and journals. Fix. Commit
+    - Covered by the lifecycle tests (partial and overpaying payments reversed, schedules and statements restored, GL reconciled). The failure found is F-51 (`660dc9d`).
+  - [x] 4.4 Overpayment cash journaling, if the audit confirmed the gap and the owner approved. Commit
+    - `36ee6c0` (F-47): Dr cash / Cr portfolio (PRINCIPAL_REDUCTION) or Cr `gl_advance_payment_code` (ADVANCE_PAYMENT, migration 000013). Reversal undoes it through `BuildReversalJournalEntry`.
+  - [x] 4.5 Penalty and fee accrual posting, only if the owner chose the accrual option. This includes the GL code migration and backfill plan. Commit
+    - Not applicable: the owner chose cash basis (2026-12-04).
+  - [x] 4.6 Make journal construction return an error on unbalanced lines. Commit
+    - `entity.JournalEntry.Validate` (`ErrUnbalancedJournal`), called by `JournalRepository.Create` (`a7ad770`). The database check (4.7) stays.
+  - [x] 4.7 Migration `000007_journal_balance_check` (up and down) with a pre-check that reports existing unbalanced entries. Test that an unbalanced insert fails at commit. Commit
+    - Migration 000010 (`cc1a0d7`), test `TestJournal_DatabaseRefusesUnbalancedEntries`. Local data: 23 entries, 0 unbalanced.
+- [x] 5. EOD isolation and idempotence (Req 4)
+  - [x] 5.1 Failing test: a poisoned account stops the batch. Make `Execute` continue and return aggregated failures. Update `POST /eod/calculate` to return the summary. Commit
+    - `096ff0b`.
+  - [x] 5.2 Check the UI time-travel simulator and the EOD routes for how dates are passed. Decide the guard key
+    - Cron publishes `time.Now().UTC()` per account, the consumer passes the message date, `POST /eod/calculate` uses the server's `time.Now()`. The UI simulator is browser-only and calls no EOD route. Guard key: the account's last processed business day (`last_account_appraisal_date`).
+  - [x] 5.3 Failing test: running EOD twice for one date double-accrues. Migration `000008_eod_runs`, guard in `ExecuteForAccount`. Commit
+    - `TestEOD_RerunForTheSameOrAnEarlierDateChangesNothing`: same-day reruns were already idempotent; a run for an earlier day wound days past due back (F-52). Guard `CreditAccount.BeginEOD` on the existing `last_account_appraisal_date` column, no migration (`40d5fe5`).
+  - [x] 5.4 Review `cmd/consumer` and `pkg/rabbitmq/dlq.go`. Add tests for reject-to-DLQ with reason and immediate DLQ for malformed messages. Fix. Commit
+    - `internal/delivery/consumer.HandleEODMessage` (`efaf31c`, F-53): validation of company, account and date; dead letter to `eod.process.dlq` with `x-failure-reason`; nack fallback; tests. `pkg/rabbitmq/dlq.go` is not used by the EOD queue (declared in `internal/app/rabbitmq`).
+- [x] 6. Events and outbox (Req 5)
+  - [x] 6.1 Add `StatementIssued` and `DrawdownAuthorized` domain events and mapper entries. Test that the payloads equal the old hand-built JSON. Commit
+    - `b0f6049`.
+  - [x] 6.2 Raise the events from the aggregate paths and switch the EOD and drawdown usecases to `dispatchEvents`. Remove the `BuildOutboxEvent` call sites. Commit
+    - `b0f6049`.
+  - [x] 6.3 Failing tests for relay backoff (injectable clock), retry after a publish failure, and `DEAD` after the maximum attempts
+    - `TestProcessBatch_*` with a fixed clock and fake publisher (`d410581`); give-up after the maximum is `TestOutbox_GivesUpAfterMaxAttempts`. There is no DEAD status: rows at the maximum attempts are no longer claimed (6.4).
+  - [x] 6.4 Migration `000009_outbox_retry` if columns are missing. Implement backoff, attempts and dead status in the relay. Commit
+    - Migration 000008 (`6eaca51`). No DEAD status: rows at 10 attempts are no longer claimed.
+  - [x] 6.5 Check `FetchPending` claim semantics with two relay instances. Add a claim update if duplicates are possible. Commit
+    - `ClaimForBroker`, `TestOutbox_ConcurrentRelaysClaimDisjointEvents`.
+  - [x] 6.6 Apply the same review to the webhook processor in `internal/pkg/module/usecase/process_outbox_usecase.go`
+    - `fb641b1` (F-39): capped backoff, 10 attempts, recovery of rows left PROCESSING, `X-Webhook-Event-Id`.
+  - [x] 6.7 Update `docs/guides/webhook-events.md` for any documented change
+    - `fb641b1` corrected retry, body and signature sections. The STATEMENT_ISSUED payload difference waits on the owner.
+- [x] 7. Close out
+  - [x] 7.1 Run the full suite, race tests, integration tests, migration up and down, and the smoke test
+    - 2026-12-04, all pass.
+  - [x] 7.2 Update `findings.md` with fix commits, `.kiro/steering/*` known gaps, and `docs/guides/gl-mapping.md`
