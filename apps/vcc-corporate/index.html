@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VaultCard Corporate VCC — Powered by LendingEngine Skeleton</title>
+  <title>VaultCard Corporate VCC — LendingEngine Skeleton App 2</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><rect width='36' height='36' rx='9' fill='%23111827'/><path d='M10.5 11V25H18.5' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/><path d='M19 11H25.5M19 18H24.25M19 25H25.5' stroke='%233B82F6' stroke-width='2.8' stroke-linecap='round'/></svg>"
+  />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -12,22 +17,31 @@
     .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
   </style>
 </head>
-<body class="bg-[#0B0F17] text-slate-100 min-h-screen antialiased">
-  <!-- Top Bar -->
-  <header class="sticky top-0 z-30 bg-[#0B0F17]/90 backdrop-blur-md border-b border-white/10">
-    <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shadow-sm">VC</div>
+<body class="bg-[#F7F8FA] text-[#0F172A] min-h-screen antialiased selection:bg-[#2563EB]/20 selection:text-[#2563EB]">
+  <!-- Unified Top Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
+    <div class="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 shrink-0" aria-hidden="true">
+          <rect width="36" height="36" rx="9" fill="#111827"/>
+          <path d="M10.5 11V25H18.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M19 11H25.5M19 18H24.25M19 25H25.5" stroke="#3B82F6" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
         <div>
-          <div class="font-bold text-sm tracking-tight leading-none">VaultCard Treasury</div>
-          <div class="text-[11px] text-slate-400 mt-0.5">Skeleton Crew App 2 · Corporate Virtual Credit Cards</div>
+          <div class="font-semibold text-sm tracking-tight leading-none flex items-center gap-2">
+            <span>LendingEngine</span>
+            <span class="text-slate-300">/</span>
+            <span class="text-[#2563EB]">VaultCard VCC</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Skeleton Crew App 2 · Corporate Virtual Credit Cards</div>
         </div>
       </div>
-      <div class="flex items-center gap-2 text-xs">
-        <a href="/" class="px-3 py-1.5 rounded-full border border-white/15 hover:bg-white/5 font-medium text-slate-300">Core Console</a>
-        <a href="/bnpl/" class="px-3 py-1.5 rounded-full border border-white/15 hover:bg-white/5 font-medium text-slate-300">App 1: BNPL Checkout</a>
-        <a href="/docs" target="_blank" rel="noreferrer" class="px-3 py-1.5 rounded-full bg-white text-slate-900 font-semibold hover:bg-slate-200">API Docs</a>
-      </div>
+      <nav class="flex items-center gap-1.5 text-xs">
+        <a href="/" class="px-3 py-1.5 rounded-md border border-[#E5E7EB] hover:bg-slate-50 font-medium text-slate-600 transition-colors">Core Console</a>
+        <a href="/bnpl/" class="px-3 py-1.5 rounded-md border border-[#E5E7EB] hover:bg-slate-50 font-medium text-slate-600 transition-colors">App 1: BNPL</a>
+        <span class="px-3 py-1.5 rounded-md bg-[#111827] text-white font-semibold">App 2: VCC</span>
+        <a href="/docs" target="_blank" rel="noreferrer" class="px-3 py-1.5 rounded-md text-[#2563EB] hover:bg-blue-50 font-medium transition-colors">API Docs</a>
+      </nav>
     </div>
   </header>
 
@@ -35,7 +49,7 @@
     <!-- Left: Virtual Card & Controls -->
     <section class="lg:col-span-7 space-y-6">
       <!-- Realistic Virtual Card Visual -->
-      <div class="rounded-2xl bg-gradient-to-br from-[#141D30] via-[#101827] to-[#0B1120] border border-blue-500/25 p-6 shadow-xl relative overflow-hidden">
+      <div class="rounded-2xl bg-gradient-to-br from-[#111827] via-[#131C31] to-[#0B1120] border border-slate-800 p-6 shadow-lg relative overflow-hidden text-white">
         <div class="flex items-center justify-between">
           <div class="text-xs mono uppercase tracking-widest text-blue-300">VaultCard · Revolving Corporate Line</div>
           <span id="cardStatus" class="text-[11px] mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">NOT ISSUED</span>
@@ -61,58 +75,58 @@
       </div>
 
       <!-- Step 1: Issue Corporate Card -->
-      <div class="bg-[#111827] rounded-2xl border border-white/10 p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <h1 class="text-base font-bold">1. Issue Revolving Corporate Card</h1>
-          <span class="text-[11px] mono text-blue-300">STATEMENT_BASED · 21% p.a.</span>
+      <div class="bg-white rounded-xl border border-[#E5E7EB] p-6 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-base font-semibold tracking-tight">1. Issue Revolving Corporate Card</h1>
+          <span class="text-[11px] mono px-2.5 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200/80">STATEMENT_BASED · 21% p.a.</span>
         </div>
         <div class="grid sm:grid-cols-3 gap-3 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1">Department / Holder</label>
-            <input id="holderInput" value="ops-cloud-infra" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17] border border-white/10 text-white" />
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Department / Holder</label>
+            <input id="holderInput" value="ops-cloud-infra" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#2563EB]" />
           </div>
           <div>
-            <label class="block text-slate-400 mb-1">Credit Limit (IDR)</label>
-            <input id="limitInput" type="number" value="25000000" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17] border border-white/10 text-white mono" />
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Credit Limit (IDR)</label>
+            <input id="limitInput" type="number" value="25000000" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
           </div>
           <div>
-            <label class="block text-slate-400 mb-1">Core API Base URL</label>
-            <input id="apiBase" value="" placeholder="(same origin)" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17] border border-white/10 text-white mono" />
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Core API Base URL</label>
+            <input id="apiBase" value="" placeholder="(same origin)" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
           </div>
         </div>
         <div class="grid sm:grid-cols-2 gap-3 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1">Treasury (OPS) Email</label>
-            <input id="authEmail" value="ops@crediq.id" autocomplete="username" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17] border border-white/10 text-white mono" />
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Treasury (OPS) Email</label>
+            <input id="authEmail" value="ops@crediq.id" autocomplete="username" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
           </div>
           <div>
-            <label class="block text-slate-400 mb-1">Password</label>
-            <input id="authPassword" type="password" value="" autocomplete="current-password" placeholder="DEMO_USER_PASS of this deployment" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17] border border-white/10 text-white mono" />
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Password</label>
+            <input id="authPassword" type="password" value="" autocomplete="current-password" placeholder="DEMO_USER_PASS of this deployment" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <button id="issueBtn" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition disabled:opacity-50">
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button id="issueBtn" class="px-5 py-2.5 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white font-semibold text-xs transition disabled:opacity-50">
             Issue Live Virtual Card →
           </button>
-          <button id="freezeBtn" disabled class="px-4 py-2.5 rounded-xl border border-amber-400/40 text-amber-300 hover:bg-amber-400/10 text-xs font-semibold disabled:opacity-35">
+          <button id="freezeBtn" disabled class="px-4 py-2.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
             Freeze Card
           </button>
-          <button id="unfreezeBtn" disabled class="px-4 py-2.5 rounded-xl border border-emerald-400/40 text-emerald-300 hover:bg-emerald-400/10 text-xs font-semibold disabled:opacity-35">
+          <button id="unfreezeBtn" disabled class="px-4 py-2.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
             Unfreeze Card
           </button>
         </div>
       </div>
 
       <!-- Step 2: Two-Phase Merchant Drawdown (Authorize & Settle) -->
-      <div class="bg-[#111827] rounded-2xl border border-white/10 p-6 space-y-4">
+      <div class="bg-white rounded-xl border border-[#E5E7EB] p-6 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold">2. Two-Phase Merchant Swipe (Auth &amp; Settle)</h2>
-          <span class="text-[11px] mono text-slate-400">POST /drawdowns/authorize → /settle</span>
+          <h2 class="text-base font-semibold tracking-tight">2. Two-Phase Merchant Swipe (Auth &amp; Settle)</h2>
+          <span class="text-[11px] mono text-slate-500">POST /drawdowns/authorize → /settle</span>
         </div>
         <div class="grid sm:grid-cols-2 gap-3 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1">Merchant</label>
-            <select id="merchantSelect" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17] border border-white/10 text-white">
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Merchant</label>
+            <select id="merchantSelect" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#2563EB]">
               <option value="AWS Singapore Cloud">AWS Singapore Cloud</option>
               <option value="Figma Enterprise Seat">Figma Enterprise Seat</option>
               <option value="Garuda Corporate Travel">Garuda Corporate Travel</option>
@@ -120,25 +134,25 @@
             </select>
           </div>
           <div>
-            <label class="block text-slate-400 mb-1">Charge Amount (IDR)</label>
-            <input id="swipeAmount" type="number" value="3500000" class="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17] border border-white/10 text-white mono" />
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Charge Amount (IDR)</label>
+            <input id="swipeAmount" type="number" value="3500000" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <button id="authBtn" disabled class="px-5 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-500 font-bold text-xs transition disabled:bg-slate-800/80 disabled:text-slate-500 disabled:border disabled:border-white/10 disabled:cursor-not-allowed">
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button id="authBtn" disabled class="px-5 py-2.5 rounded-lg bg-[#2563EB] text-white hover:bg-blue-700 font-semibold text-xs transition disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-[#E5E7EB] disabled:cursor-not-allowed">
             1. Authorize Hold
           </button>
-          <button id="settleBtn" disabled class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition disabled:bg-slate-800/80 disabled:text-slate-500 disabled:border disabled:border-white/10 disabled:cursor-not-allowed">
+          <button id="settleBtn" disabled class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-[#E5E7EB] disabled:cursor-not-allowed">
             2. Settle Pending Drawdown
           </button>
-          <span id="pendingLabel" class="text-[11px] mono text-slate-400"></span>
+          <span id="pendingLabel" class="text-[11px] mono text-slate-500"></span>
         </div>
       </div>
     </section>
 
     <!-- Right: Live API & Shared Double-Entry Ledger Trace -->
     <aside class="lg:col-span-5 space-y-5">
-      <div class="bg-[#111827] rounded-2xl border border-white/10 p-5 space-y-4">
+      <div class="bg-[#11131A] text-slate-100 rounded-xl border border-[#1E2230] p-5 shadow-sm space-y-4">
         <div class="flex items-center justify-between">
           <div>
             <div class="text-[11px] mono uppercase tracking-widest text-blue-400">Same Skeleton Foundation</div>

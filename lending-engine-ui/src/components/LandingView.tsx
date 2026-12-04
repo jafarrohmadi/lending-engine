@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 
 interface LandingViewProps {
   onLaunchConsole: () => void;
@@ -28,9 +29,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0C0E14]/95 backdrop-blur border-b border-[#E5E7EB] dark:border-[#1E2230]">
         <div className="max-w-5xl mx-auto h-14 px-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-md bg-[#111827] dark:bg-white text-white dark:text-[#111827] flex items-center justify-center font-bold text-[11px]">
-              LE
-            </div>
+            <BrandMark className="w-7 h-7" />
             <span className="font-semibold text-sm tracking-tight">LendingEngine</span>
           </div>
 

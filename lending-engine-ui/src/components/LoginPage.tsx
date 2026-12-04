@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, ExternalLink, Lock } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 
 interface LoginPageProps {
   onLogin: (email: string, password: string) => Promise<string | null>;
@@ -31,9 +32,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       {/* Top minimal brand bar */}
       <div className="max-w-sm w-full mx-auto flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#111827] dark:bg-white text-white dark:text-[#111827] flex items-center justify-center font-bold text-xs tracking-tight">
-            LE
-          </div>
+          <BrandMark className="w-8 h-8" />
           <span className="font-semibold text-sm tracking-tight">LendingEngine</span>
         </div>
         <button

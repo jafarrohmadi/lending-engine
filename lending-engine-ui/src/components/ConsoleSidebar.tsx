@@ -10,6 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { AuthUser, EngineConfig } from '../types/lending';
+import { BrandMark } from './BrandMark';
 
 export type ConsoleTabId =
   | 'dashboard'
@@ -98,9 +99,7 @@ export const ConsoleSidebar: React.FC<ConsoleSidebarProps> = ({
     <aside className="hidden lg:flex w-[252px] shrink-0 flex-col bg-[#F5F6F8] dark:bg-[#0B0D13] border-r border-slate-200/80 dark:border-white/[0.07] sticky top-0 h-screen select-none">
       {/* Brand & Active Tenant */}
       <div className="h-16 px-4 flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg bg-[#111827] dark:bg-white text-white dark:text-[#111827] flex items-center justify-center font-bold text-xs tracking-tight shrink-0 shadow-sm">
-          LE
-        </div>
+        <BrandMark className="w-8 h-8 shadow-sm" />
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold text-[#0F172A] dark:text-white leading-tight truncate">
             {companyName}

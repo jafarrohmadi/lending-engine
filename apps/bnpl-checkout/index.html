@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KiraPay BNPL Checkout — Powered by LendingEngine Skeleton</title>
+  <title>KiraPay BNPL Checkout — LendingEngine Skeleton App 1</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><rect width='36' height='36' rx='9' fill='%23111827'/><path d='M10.5 11V25H18.5' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/><path d='M19 11H25.5M19 18H24.25M19 25H25.5' stroke='%233B82F6' stroke-width='2.8' stroke-linecap='round'/></svg>"
+  />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -12,22 +17,31 @@
     .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
   </style>
 </head>
-<body class="bg-[#FAF8F5] text-slate-900 min-h-screen antialiased">
-  <!-- Top Bar -->
-  <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
-    <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-xl bg-amber-600 text-white font-extrabold text-xs flex items-center justify-center shadow-sm">KP</div>
+<body class="bg-[#F7F8FA] text-[#0F172A] min-h-screen antialiased selection:bg-[#2563EB]/20 selection:text-[#2563EB]">
+  <!-- Unified Top Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
+    <div class="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 shrink-0" aria-hidden="true">
+          <rect width="36" height="36" rx="9" fill="#111827"/>
+          <path d="M10.5 11V25H18.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M19 11H25.5M19 18H24.25M19 25H25.5" stroke="#3B82F6" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
         <div>
-          <div class="font-bold text-sm tracking-tight leading-none">KiraPay Storefront</div>
+          <div class="font-semibold text-sm tracking-tight leading-none flex items-center gap-2">
+            <span>LendingEngine</span>
+            <span class="text-slate-300">/</span>
+            <span class="text-[#2563EB]">KiraPay BNPL</span>
+          </div>
           <div class="text-[11px] text-slate-500 mt-0.5">Skeleton Crew App 1 · Consumer BNPL Checkout</div>
         </div>
       </div>
-      <div class="flex items-center gap-2 text-xs">
-        <a href="/" class="px-3 py-1.5 rounded-full border border-slate-200 hover:bg-slate-50 font-medium text-slate-600">Core Console</a>
-        <a href="/vcc/" class="px-3 py-1.5 rounded-full border border-slate-200 hover:bg-slate-50 font-medium text-slate-600">App 2: Corporate VCC</a>
-        <a href="/docs" target="_blank" rel="noreferrer" class="px-3 py-1.5 rounded-full bg-slate-900 text-white font-medium hover:bg-slate-800">API Docs</a>
-      </div>
+      <nav class="flex items-center gap-1.5 text-xs">
+        <a href="/" class="px-3 py-1.5 rounded-md border border-[#E5E7EB] hover:bg-slate-50 font-medium text-slate-600 transition-colors">Core Console</a>
+        <span class="px-3 py-1.5 rounded-md bg-[#111827] text-white font-semibold">App 1: BNPL</span>
+        <a href="/vcc/" class="px-3 py-1.5 rounded-md border border-[#E5E7EB] hover:bg-slate-50 font-medium text-slate-600 transition-colors">App 2: VCC</a>
+        <a href="/docs" target="_blank" rel="noreferrer" class="px-3 py-1.5 rounded-md text-[#2563EB] hover:bg-blue-50 font-medium transition-colors">API Docs</a>
+      </nav>
     </div>
   </header>
 
@@ -35,9 +49,9 @@
     <!-- Left: Cart & PayLater Plan -->
     <section class="lg:col-span-7 space-y-6">
       <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
-        <div class="flex items-center justify-between mb-4">
-          <h1 class="text-lg font-bold tracking-tight">1. Select Merchant Cart</h1>
-          <span class="text-[11px] mono px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">IDR · OJK 100% Cap Enabled</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h1 class="text-base font-semibold tracking-tight">1. Select Merchant Cart</h1>
+          <span class="text-[11px] mono px-2.5 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200/80">IDR · OJK 100% Cap Enabled</span>
         </div>
         <div id="catalog" class="grid sm:grid-cols-2 gap-3"></div>
       </div>
@@ -75,9 +89,9 @@
           <div>
             <div class="text-xs text-slate-500">Total Checkout Principal</div>
             <div id="totalDisplay" class="text-2xl font-extrabold mono tracking-tight">Rp 4.500.000</div>
-            <div id="planSummary" class="text-xs text-amber-700 font-medium mt-0.5">Pay in 30 days · 1x Bullet</div>
+            <div id="planSummary" class="text-xs text-[#2563EB] font-medium mt-0.5">Pay in 30 days · 1x Bullet</div>
           </div>
-          <button id="checkoutBtn" class="px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-sm transition active:scale-[0.98] disabled:opacity-50 whitespace-nowrap shrink-0">
+          <button id="checkoutBtn" class="px-5 py-2.5 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white font-semibold text-xs shadow-sm transition active:scale-[0.98] disabled:opacity-50 whitespace-nowrap shrink-0">
             Complete BNPL Checkout →
           </button>
         </div>
@@ -105,17 +119,17 @@
 
     <!-- Right: Live Skeleton API Trace -->
     <aside class="lg:col-span-5 space-y-5">
-      <div class="bg-[#0F172A] text-slate-100 rounded-2xl p-5 shadow-md space-y-4">
+      <div class="bg-[#11131A] text-slate-100 rounded-xl border border-[#1E2230] p-5 shadow-sm space-y-4">
         <div class="flex items-center justify-between">
           <div>
-            <div class="text-[11px] mono uppercase tracking-widest text-amber-400">Skeleton Engine Link</div>
-            <h2 class="text-sm font-bold mt-0.5">Live lending-engine-core API</h2>
+            <div class="text-[11px] mono uppercase tracking-widest text-blue-400">Skeleton Engine Link</div>
+            <h2 class="text-sm font-semibold mt-0.5">Live lending-engine-core API</h2>
           </div>
           <span id="connBadge" class="text-[11px] mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Not signed in</span>
         </div>
 
         <p class="text-xs text-slate-400">
-          Direct REST calls to <code class="text-amber-300">lending-engine-core</code>.
+          Direct REST calls to <code class="text-blue-300">lending-engine-core</code>.
         </p>
 
         <button id="connectBtn" class="w-full py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 font-bold text-xs transition">
@@ -310,16 +324,16 @@
 
     function renderSelectors() {
       document.getElementById('catalog').innerHTML = ITEMS.map((it) => `
-        <button onclick="selectItem('${it.id}')" class="text-left p-4 rounded-xl border transition ${selectedItem.id === it.id ? 'border-amber-600 bg-amber-50/50 ring-1 ring-amber-600' : 'border-slate-200 hover:border-slate-300'}">
+        <button onclick="selectItem('${it.id}')" class="text-left p-4 rounded-xl border transition ${selectedItem.id === it.id ? 'border-[#2563EB] bg-blue-50/50 ring-1 ring-[#2563EB]' : 'border-[#E5E7EB] hover:border-slate-300'}">
           <div class="text-[11px] text-slate-500">${it.category}</div>
-          <div class="font-bold text-sm mt-0.5">${it.name}</div>
-          <div class="mono font-bold text-amber-800 text-sm mt-2">${idr(it.price)}</div>
+          <div class="font-semibold text-sm mt-0.5 text-[#0F172A]">${it.name}</div>
+          <div class="mono font-bold text-[#2563EB] text-sm mt-2">${idr(it.price)}</div>
         </button>`).join('');
 
       document.getElementById('plans').innerHTML = PLANS.map((p) => `
-        <button onclick="selectPlan('${p.id}')" class="text-left p-3.5 rounded-xl border transition ${selectedPlan.id === p.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 hover:border-slate-300'}">
-          <div class="font-bold text-sm">${p.label}</div>
-          <div class="text-[10px] leading-tight mono mt-1 ${selectedPlan.id === p.id ? 'text-amber-300' : 'text-slate-500'}">${p.sub}</div>
+        <button onclick="selectPlan('${p.id}')" class="text-left p-3.5 rounded-xl border transition ${selectedPlan.id === p.id ? 'border-[#111827] bg-[#111827] text-white' : 'border-[#E5E7EB] hover:border-slate-300'}">
+          <div class="font-semibold text-sm">${p.label}</div>
+          <div class="text-[10px] leading-tight mono mt-1 ${selectedPlan.id === p.id ? 'text-blue-300' : 'text-slate-500'}">${p.sub}</div>
         </button>`).join('');
 
       document.getElementById('totalDisplay').textContent = idr(selectedItem.price);
