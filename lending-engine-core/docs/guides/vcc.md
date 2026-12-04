@@ -179,14 +179,15 @@ When a billing statement is cut, a `STATEMENT_ISSUED` event is written to the ou
   "occurred_at": "2026-06-25T23:59:59Z",
   "company_id": "company-uuid-111",
   "payload": {
-    "account_id": "account-uuid-vcc",
     "statement_id": "stmt-uuid-101",
-    "total_amount_due": "50.00",
-    "minimum_payment_due": "5.00",
-    "due_date": "2026-07-15"
+    "account_id": "account-uuid-vcc",
+    "statement_date": "2026-06-25T23:59:59Z",
+    "due_date": "2026-07-10T23:59:59Z"
   }
 }
 ```
+
+The payload carries ids and dates only. Fetch amounts (total due, minimum payment) from `GET /api/v1/credit-accounts/{id}/statements`.
 
 ---
 

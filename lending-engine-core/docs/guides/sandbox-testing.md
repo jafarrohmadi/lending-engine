@@ -326,7 +326,7 @@ curl -X POST http://localhost:8080/api/v1/eod/calculate \
     "target_date": "2026-07-25"
   }'
 ```
-*(Emits `STATEMENT_ISSUED` containing the total due and minimum payment due)*
+*(Emits `STATEMENT_ISSUED` with the statement id and dates; read the amounts from `GET /api/v1/credit-accounts/{id}/statements`)*
 
 ### Step 6.5: Pay Billing Statement
 Pay the full statement amount:
