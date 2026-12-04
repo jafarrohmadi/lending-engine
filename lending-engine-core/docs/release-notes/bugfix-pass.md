@@ -36,7 +36,20 @@ Each item names the finding id used in `.kiro/specs/security-fixes/findings.md` 
 - **F-12** Production refuses to start with `SEED_DEMO_USERS=true` and the default demo password. `init-prod-env.py` generates one; the demo apps need it.
 - **F-23** Migration 000011: `credit_transactions.created_by` holds the signed-in user (NULL for EOD).
 - Penalty and fee income stay cash basis (documented in `gl-mapping.md`). STATEMENT_ISSUED guides now show the 4 fields the engine sends.
+## Exact money (F-27, spec `decimal-migration`)
+- Money that is stored, allocated or journaled is computed with `pkg/util/decimal` (shopspring), rounded half-up to 4 decimals. IDR is displayed without decimals.
+- Schedules now sum exactly to the principal; the last installment takes the rounding remainder. Before, FLAT 10,000,000 over 12 months summed to 9,999,999.9996 and a 240-month mortgage of 500,000,000 to 499,999,999.9994.
+- Allocations across funding sources and components sum exactly; the remainder goes to the last part with a positive weight.
+- Early-settlement amounts are compared exactly at 4 decimals.
+- Drawdown request `amount` (and `settlement_amount`) should be a decimal string such as `"150000.5000"`. JSON numbers are still accepted for now and read from their text, not through float.
+- The public what-if calculators keep float math for their analysis figures; their schedules come from the exact generator. A test (`TestFloatGuard`) fails on new float money code outside an allowlist.
+- Fixed on the way: an "unlimited" OJK cap had a headroom of 999,999,999; a LAST_INSTALLMENT restructure applied the annual rate per period and gave every installment the same start date; funding percentages counted an updated source twice.
+
+## Demo apps
+- **F-43** The BNPL app read schedule fields that the API does not return, so the amount due was always 0, Pay sent the item price and the schedule table was blank. It now uses `state` and `due_*_amount` and pays the exact amount due, rounded up to whole rupiah. The VCC app sends drawdown amounts as strings.
+
 ## Not changed
-The float arithmetic (F-27, spec `decimal-migration`; rounding rule decided) is open.
+- **F-42** Statement minimum payment is always 10%; the product's `minimum_payment_percentage` is not used. Fixing it needs a new account snapshot column.
+- The UI console's sandbox simulator still uses JavaScript numbers.
 ## Licence
 The whole repository, including `lending-engine-core`, is MIT (owner decision 2026-12-04). The core README no longer mentions BUSL 1.1.
