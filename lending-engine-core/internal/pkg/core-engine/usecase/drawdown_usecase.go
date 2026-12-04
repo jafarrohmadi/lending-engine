@@ -50,20 +50,7 @@ func (u *drawdownUsecaseImpl) Authorize(ctx context.Context, accountID string, a
 			return fmt.Errorf("failed to update account: %w", err)
 		}
 
-		// Emit Outbox event
-		payload := fmt.Sprintf(`{"drawdown_id":"%s","account_id":"%s","amount":%.2f,"status":"AUTHORIZED"}`, drawdownID, account.ID, amount)
-		event := repository.BuildOutboxEvent(
-			account.CompanyID,
-			repository.OutboxAggregateAccount,
-			account.ID,
-			"ACCOUNT_DRAWDOWN_AUTHORIZED",
-			payload,
-		)
-		if err := uow.OutboxRepo().Create(ctx, event); err != nil {
-			return fmt.Errorf("failed to save outbox event: %w", err)
-		}
-
-		return nil
+		return dispatchEvents(ctx, uow, u.mapper, account)
 	})
 
 	return drawdownID, err

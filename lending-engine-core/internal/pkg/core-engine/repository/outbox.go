@@ -13,6 +13,7 @@ const (
 	OutboxEventAccountRestructured OutboxEventType = "ACCOUNT_RESTRUCTURED"
 	OutboxEventPaymentReversed     OutboxEventType = "PAYMENT_REVERSED"
 	OutboxEventDrawdownSettled     OutboxEventType = "DRAWDOWN_SETTLED"
+	OutboxEventDrawdownAuthorized  OutboxEventType = "ACCOUNT_DRAWDOWN_AUTHORIZED"
 )
 
 type OutboxAggregateType string

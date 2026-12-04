@@ -836,6 +836,8 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 		UpdatedAt:         now,
 	}
 
+	c.RaiseEvent(event.NewStatementIssued(statement.ID, c.ID, c.CompanyID, statement.StatementDate, statement.DueDate))
+
 	return statement
 }
 
@@ -1429,7 +1431,10 @@ func (c *CreditAccount) AuthorizeDrawdown(amount float64) (*entity.Drawdown, err
 	c.ReservedAmount = strconv.FormatFloat(reserved+amount, 'f', 4, 64)
 	c.UpdatedAt = time.Now()
 
-	return entity.BuildDrawdown(c.CompanyID, c.ID, strconv.FormatFloat(amount, 'f', 4, 64)), nil
+	drawdown := entity.BuildDrawdown(c.CompanyID, c.ID, strconv.FormatFloat(amount, 'f', 4, 64))
+	c.RaiseEvent(event.NewDrawdownAuthorized(drawdown.ID, c.ID, c.CompanyID, amount, c.CurrencyCode))
+
+	return drawdown, nil
 }
 
 // SettleDrawdown closes an authorization hold and books the amount actually charged.

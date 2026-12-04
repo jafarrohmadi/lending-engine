@@ -3,6 +3,7 @@ package integration
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/domain/event"
@@ -47,6 +48,8 @@ func DefaultMappers() []IntegrationEventMapper {
 		&AccountRestructuredMapper{},
 		&AccountClosedMapper{},
 		&DrawdownSettledMapper{},
+		&DrawdownAuthorizedMapper{},
+		&StatementIssuedMapper{},
 	}
 }
 
@@ -500,6 +503,87 @@ func (m *DrawdownSettledMapper) Map(de event.DomainEvent) (*repository.OutboxEve
 		repository.OutboxAggregateAccount,
 		e.AccountID,
 		repository.OutboxEventDrawdownSettled,
+		string(payloadBytes),
+	), nil
+}
+
+// DrawdownAuthorizedMapper maps event.DrawdownAuthorized. The payload keeps the shape the usecase
+// used to format by hand, including the amount as a number with two decimals.
+type DrawdownAuthorizedMapper struct{}
+
+func (m *DrawdownAuthorizedMapper) Supports(e event.DomainEvent) bool {
+	_, ok := e.(*event.DrawdownAuthorized)
+	return ok
+}
+
+func (m *DrawdownAuthorizedMapper) Map(de event.DomainEvent) (*repository.OutboxEvent, error) {
+	e, ok := de.(*event.DrawdownAuthorized)
+	if !ok {
+		return nil, fmt.Errorf("invalid event type: expected *event.DrawdownAuthorized, got %T", de)
+	}
+
+	payloadStruct := struct {
+		DrawdownID string      `json:"drawdown_id"`
+		AccountID  string      `json:"account_id"`
+		Amount     json.Number `json:"amount"`
+		Status     string      `json:"status"`
+	}{
+		DrawdownID: e.DrawdownID,
+		AccountID:  e.AccountID,
+		Amount:     json.Number(strconv.FormatFloat(e.Amount, 'f', 2, 64)),
+		Status:     "AUTHORIZED",
+	}
+
+	payloadBytes, err := json.Marshal(payloadStruct)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal DrawdownAuthorized payload: %w", err)
+	}
+
+	return repository.BuildOutboxEvent(
+		e.CompanyID,
+		repository.OutboxAggregateAccount,
+		e.AccountID,
+		repository.OutboxEventDrawdownAuthorized,
+		string(payloadBytes),
+	), nil
+}
+
+// StatementIssuedMapper maps event.StatementIssued. Dates keep their own zone, as before.
+type StatementIssuedMapper struct{}
+
+func (m *StatementIssuedMapper) Supports(e event.DomainEvent) bool {
+	_, ok := e.(*event.StatementIssued)
+	return ok
+}
+
+func (m *StatementIssuedMapper) Map(de event.DomainEvent) (*repository.OutboxEvent, error) {
+	e, ok := de.(*event.StatementIssued)
+	if !ok {
+		return nil, fmt.Errorf("invalid event type: expected *event.StatementIssued, got %T", de)
+	}
+
+	payloadStruct := struct {
+		StatementID   string `json:"statement_id"`
+		AccountID     string `json:"account_id"`
+		StatementDate string `json:"statement_date"`
+		DueDate       string `json:"due_date"`
+	}{
+		StatementID:   e.StatementID,
+		AccountID:     e.AccountID,
+		StatementDate: e.StatementDate.Format(time.RFC3339),
+		DueDate:       e.DueDate.Format(time.RFC3339),
+	}
+
+	payloadBytes, err := json.Marshal(payloadStruct)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal StatementIssued payload: %w", err)
+	}
+
+	return repository.BuildOutboxEvent(
+		e.CompanyID,
+		repository.OutboxAggregateAccount,
+		e.AccountID,
+		repository.OutboxEventStatementIssued,
 		string(payloadBytes),
 	), nil
 }

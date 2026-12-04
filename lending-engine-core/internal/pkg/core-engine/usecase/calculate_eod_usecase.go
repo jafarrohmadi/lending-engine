@@ -137,20 +137,8 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 				if err := uow.StatementRepo().Create(ctx, newStmt); err != nil {
 					return fmt.Errorf("failed to save new statement: %w", err)
 				}
+				// GenerateBillingStatement raised StatementIssued; dispatchEvents writes it below.
 				statements = append(statements, *newStmt)
-
-				payload := fmt.Sprintf(`{"statement_id":"%s","account_id":"%s","statement_date":"%s","due_date":"%s"}`,
-					newStmt.ID, account.ID, newStmt.StatementDate.Format(time.RFC3339), newStmt.DueDate.Format(time.RFC3339))
-				event := repository.BuildOutboxEvent(
-					account.CompanyID,
-					repository.OutboxAggregateAccount,
-					account.ID,
-					repository.OutboxEventStatementIssued,
-					payload,
-				)
-				if err := uow.OutboxRepo().Create(ctx, event); err != nil {
-					return fmt.Errorf("failed to save outbox event STATEMENT_ISSUED: %w", err)
-				}
 			}
 
 			account.LateDetectionStatement(statements, now)
