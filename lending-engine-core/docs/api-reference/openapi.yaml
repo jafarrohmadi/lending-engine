@@ -361,7 +361,8 @@ paths:
                   description: Operator email on domain crediq.id (handles admin, ops, risk, auditor)
                 password:
                   type: string
-                  example: lending123
+                  format: password
+                  description: The operator's password. Demo credentials are not published.
       responses:
         '200':
           description: Authenticated — returns JWT token and user claims

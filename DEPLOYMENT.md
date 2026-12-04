@@ -81,6 +81,16 @@ python3 scripts/init-prod-env.py
 docker compose --env-file prod.env -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
+### Routine deploys from a workstation
+After a change is committed and pushed, ship it with `scripts/deploy.sh` and the services it touches:
+
+```bash
+DEPLOY_KEY=~/Downloads/crediq.pem ./scripts/deploy.sh ui        # console or nginx changes
+DEPLOY_KEY=~/Downloads/crediq.pem ./scripts/deploy.sh core ui   # backend changes (backs up the DB first)
+```
+
+The script refuses uncommitted or unpushed work, ships only tracked files (`git archive`), never overwrites `prod.env` or the server's `Caddyfile`, deletes nothing, records the revision in `DEPLOYED_REVISION`, and waits for `/health`. The demo apps in `apps/` are a bind mount and update without a rebuild.
+
 Production overlay (`docker-compose.prod.yml`) enforces:
 - `APP_ENV=production`, `AUTH_REQUIRED=true`
 - Mandatory `JWT_SIGNING_KEY` and strict `CORS_ALLOWED_ORIGINS`

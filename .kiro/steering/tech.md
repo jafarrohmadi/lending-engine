@@ -16,6 +16,11 @@
 - `docker-compose.yml` (base) and `docker-compose.prod.yml` (prod overlay, internal-only DB and MQ). Caddy handles TLS for crediq.id.
 - Scripts: `scripts/init-prod-env.py`, `scripts/smoke-test.sh`, `scripts/backup-postgres.sh`.
 
+## Deploy (do it after every pushed change)
+- Owner's standing request: once a change is committed, tested and pushed, deploy it to crediq.id with `DEPLOY_KEY=~/Downloads/crediq.pem ./scripts/deploy.sh <services>` (`ui` for console/nginx, `core ui` for backend; `apps/` needs no rebuild). Then check the live site.
+- The server is not a git checkout. Never overwrite its `prod.env` or `Caddyfile` (it also proxies other sites), and never touch the other containers on the host (karivio, tanding).
+- Cloudflare sits in front; HTML is `no-cache`, hashed assets are immutable (F-55).
+
 ## Commands
 - Run stack: `docker compose up -d --build`, then `./scripts/smoke-test.sh`.
 - Go tests: `go test ./... -count=1` from `lending-engine-core`.
