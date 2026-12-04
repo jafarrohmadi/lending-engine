@@ -144,7 +144,7 @@ Indonesian OJK (Otoritas Jasa Keuangan) regulations mandate that total accumulat
 
 | Field | Type | Required | Valid Values / Constraints | Default |
 |---|---|---|---|---|
-| `enable_interest_penalty_cap` | `boolean` | No | Set to `true` to activate the cap; `false` disables enforcement | `false` |
+| `enable_interest_penalty_cap` | `boolean` | No | Set to `true` to activate the cap; `false` disables enforcement. Covers scheduled installment interest too: at disbursement and restructure the interest is trimmed from the last installments so the schedule fits the cap, and penalty accrual counts the whole scheduled interest | `false` |
 | `interest_penalty_cap_percentage` | `string (decimal)` | Conditional | Required when `enable_interest_penalty_cap` is `true`; expressed as a fraction of original principal (e.g., `"1.00"` = 100%); must be positive | `null` |
 
 **Enforcement behavior:** When `enable_interest_penalty_cap` is `true` and the sum of all accrued interest and penalty charges reaches `original_principal × interest_penalty_cap_percentage`, the engine stops accruing further interest and penalty charges for that account. The cap is evaluated during each EOD cycle.

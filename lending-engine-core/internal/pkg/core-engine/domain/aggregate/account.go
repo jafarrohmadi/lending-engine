@@ -282,6 +282,7 @@ func (c *CreditAccount) Disburse(now time.Time, author string) (*entity.CreditTr
 
 	// Generate expected schedules based on product structure
 	schedules := c.GenerateSchedules(now)
+	c.capNewScheduleInterest(schedules)
 
 	c.RaiseEvent(event.NewLoanDisbursed(
 		c.ID,
@@ -315,6 +316,21 @@ func (c *CreditAccount) GenerateSchedules(startDate time.Time) []entity.Installm
 		RepaymentStructure: c.RepaymentStructure,
 		StartDate:          startDate,
 	})
+}
+
+// capNewScheduleInterest keeps the interest of newly generated installment schedules within the
+// OJK cap (interest and penalties together at most InterestPenaltyCapPercentage x
+// OriginalPrincipal), counting what the account has already accrued. No-op with the cap off.
+func (c *CreditAccount) capNewScheduleInterest(schedules []entity.InstallmentSchedule) {
+	if !c.EnableInterestPenaltyCap {
+		return
+	}
+	cap := service.NewCapPolicyConfig(
+		true,
+		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
+		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
+	)
+	service.CapScheduledInterest(schedules, cap.CapHeadroom())
 }
 
 // ProcessInstallmentPayment allocates paymentAmt across the given schedules
@@ -631,10 +647,16 @@ func (c *CreditAccount) AccruePenalty(schedules []entity.InstallmentSchedule, no
 		return transactions
 	}
 
+	// The interest side of the cap is what the schedule commits the borrower to over the loan, not
+	// only what is billed so far; otherwise penalties take the room future interest needs.
+	interestCommitted := decimal.Max(
+		decimal.ParseOrZero(c.PaidInterest).Add(decimal.ParseOrZero(c.DueInterest)),
+		service.ScheduledInterestCommitment(schedules),
+	)
 	cap := service.NewCapPolicyConfig(
 		c.EnableInterestPenaltyCap,
 		c.OriginalPrincipal, c.InterestPenaltyCapPercentage,
-		c.PaidInterest, c.DueInterest, c.PaidPenalty, c.DuePenalty,
+		"0", decimal.Format(interestCommitted), c.PaidPenalty, c.DuePenalty,
 	)
 	if cap.IsCapped() {
 		return transactions // Already capped
@@ -1579,6 +1601,8 @@ func (c *CreditAccount) Restructure(schedules []entity.InstallmentSchedule, now 
 		newSchedules = c.GenerateSchedules(now)
 		c.OriginalPrincipal = savedOriginalPrincipal
 	}
+
+	c.capNewScheduleInterest(newSchedules)
 
 	// Offset installment numbers to avoid conflicts with the old (now RESTRUCTURED) schedules.
 	for i := range newSchedules {
