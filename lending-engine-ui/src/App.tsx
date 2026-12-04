@@ -42,7 +42,11 @@ import {
 
 type ConsoleTab = ConsoleTabId;
 
-const INITIAL_DATE = '2026-12-03';
+// The console opens on today's date (local time), so day counts match the live engine.
+const INITIAL_DATE = (() => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+})();
 
 export default function App() {
   const [view, setView] = useState<'landing' | 'console'>(() => {

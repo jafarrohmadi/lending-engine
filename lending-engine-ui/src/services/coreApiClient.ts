@@ -85,6 +85,23 @@ export function describeHttpError(resource: string, status: number): string {
   }
 }
 
+/**
+ * The journal API has no event type; the engine writes the transaction type into the description
+ * ("Journal entry for transaction X of type DISBURSEMENT", "Reversal of transaction X of type ...").
+ * Every live entry used to show as REPAYMENT, including disbursements.
+ */
+export function journalEventType(description: string, structure?: string): JournalEntry['eventType'] {
+  if (/^Reversal of /i.test(description)) return 'PAYMENT_REVERSAL';
+  const type = (/of type ([A-Z_]+)/.exec(description)?.[1] || '').toUpperCase();
+  if (type === 'DISBURSEMENT') return structure === 'STATEMENT_BASED' ? 'DRAWDOWN_SETTLED' : 'DISBURSEMENT';
+  if (type.startsWith('REPAYMENT_')) return 'REPAYMENT';
+  if (type.startsWith('OVERPAYMENT')) return 'OVERPAYMENT';
+  if (type.startsWith('WRITE_OFF')) return 'WRITE_OFF';
+  if (type === 'REVERSAL') return 'PAYMENT_REVERSAL';
+  if (type === 'INTEREST_ACCRUAL' || type === 'PENALTY_ACCRUAL' || type === 'FEE_CHARGE') return type;
+  return 'REPAYMENT';
+}
+
 export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncResult> {
   const result: LiveSyncResult = {
     products: null,
@@ -128,8 +145,14 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
     result.errors.push(describeHttpError('products', prodRes.value.status));
   }
 
+  // Account rows carry only the product id; show the product's name.
+  const productNames = new Map<string, string>(
+    (result.products || []).map((p) => [p.id, p.name] as [string, string])
+  );
+  const rawAccountStructure = new Map<string, string>();
   if (accRes.status === 'fulfilled' && accRes.value.ok && Array.isArray(accRes.value.data)) {
     const rawAccounts = accRes.value.data as Array<Record<string, unknown>>;
+    for (const a of rawAccounts) rawAccountStructure.set(String(a.id || ''), String(a.repayment_structure || ''));
     const scheduleResults = await Promise.allSettled(
       rawAccounts.map((a) =>
         getJson(config, `/api/v1/credit-accounts/${String(a.id || '')}/schedule`)
@@ -176,7 +199,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
           ? String(a.user_id)
           : `${String(a.user_id || 'borrower')}@crediq.id`,
         productId: String(a.product_version_id || ''),
-        productName: String(a.product_version_id || 'Credit Product'),
+        productName: productNames.get(String(a.product_version_id || '')) || 'Credit Product',
         structure: mapStructure(String(a.repayment_structure || '')),
         interestMethod: mapInterestMethod(String(a.interest_type || '')),
         principalAmount: principal,
@@ -193,6 +216,16 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
         schedules,
         payments: [],
         drawdowns: [],
+        live: {
+          principalBalance: Number(a.eod_balance_principal ?? 0),
+          paidPrincipal: Number(a.paid_principal ?? 0),
+          dueInterest: Number(a.due_interest ?? 0),
+          paidInterest: Number(a.paid_interest ?? 0),
+          dueFee: Number(a.due_fee ?? 0),
+          paidFee: Number(a.paid_fee ?? 0),
+          duePenalty: Number(a.due_penalty ?? 0),
+          paidPenalty: Number(a.paid_penalty ?? 0),
+        },
       };
     });
   } else if (accRes.status === 'fulfilled' && !accRes.value.ok) {
@@ -205,7 +238,7 @@ export async function syncLiveCoreData(config: EngineConfig): Promise<LiveSyncRe
       timestamp: String(j.created_at || new Date().toISOString()),
       businessDate: String(j.entry_date || j.created_at || '').slice(0, 10),
       accountId: String(j.account_id || j.credit_account_id || j.reference_id || ''),
-      eventType: (String(j.event_type || 'REPAYMENT').toUpperCase() as JournalEntry['eventType']),
+      eventType: journalEventType(String(j.description || ''), rawAccountStructure.get(String(j.account_id || ''))),
       description: String(j.description || 'Core GL Journal Entry'),
       lines: Array.isArray(j.lines)
         ? (j.lines as Array<Record<string, unknown>>).map((l) => {

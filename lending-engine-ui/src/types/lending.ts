@@ -74,7 +74,10 @@ export interface JournalEntry {
   eventType:
     | 'DISBURSEMENT'
     | 'REPAYMENT'
+    | 'INTEREST_ACCRUAL'
     | 'PENALTY_ACCRUAL'
+    | 'FEE_CHARGE'
+    | 'OVERPAYMENT'
     | 'PAYMENT_REVERSAL'
     | 'EARLY_SETTLEMENT'
     | 'DRAWDOWN_SETTLED'
@@ -112,6 +115,21 @@ export interface CreditAccount {
   schedules: InstallmentSchedule[];
   payments: Payment[];
   drawdowns: Drawdown[];
+  /**
+   * Account-level balances from the live engine. Revolving (statement-based) accounts have no
+   * installment schedule, so their totals come from here: principal is the drawn balance
+   * (eod_balance_principal) and the due amounts are what is still unpaid.
+   */
+  live?: {
+    principalBalance: number;
+    paidPrincipal: number;
+    dueInterest: number;
+    paidInterest: number;
+    dueFee: number;
+    paidFee: number;
+    duePenalty: number;
+    paidPenalty: number;
+  };
 }
 
 export interface ApiLogEntry {

@@ -229,6 +229,20 @@ export function getAccountTotals(account: CreditAccount) {
     penaltyPaid += s.penaltyPaid;
   }
 
+  // A live revolving account has no schedule: use the engine's account balances. Its due amounts
+  // are what is still unpaid, so the totals billed are due + paid.
+  if (account.schedules.length === 0 && account.live) {
+    const l = account.live;
+    principalPaid = l.paidPrincipal;
+    principalDue = Math.max(0, l.principalBalance) + l.paidPrincipal;
+    interestPaid = l.paidInterest;
+    interestDue = l.dueInterest + l.paidInterest;
+    feePaid = l.paidFee;
+    feeDue = l.dueFee + l.paidFee;
+    penaltyPaid = l.paidPenalty;
+    penaltyAccrued = l.duePenalty + l.paidPenalty;
+  }
+
   const outstandingPrincipal = Math.max(0, principalDue - principalPaid);
   const outstandingInterest = Math.max(0, interestDue - interestPaid);
   const outstandingFee = Math.max(0, feeDue - feePaid);
