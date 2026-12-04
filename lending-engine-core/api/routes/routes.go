@@ -65,13 +65,13 @@ func NewRouter(log logger.ILogger) *chi.Mux {
 	return r
 }
 
-func NewV1Router(r *chi.Mux, log logger.ILogger) V1Router {
+func NewV1Router(r *chi.Mux, log logger.ILogger, idempotencyStore middleware.IdempotencyStore) V1Router {
 	v1 := chi.NewRouter()
 	cd := contextdecorator.NewContextDecorator()
 	v1.Use(middleware.RequireAuth)
 	v1.Use(middleware.AuditLog(log))
 	v1.Use(middleware.Tenant(cd))
-	v1.Use(middleware.Idempotency(cd))
+	v1.Use(middleware.IdempotencyWithStore(cd, idempotencyStore))
 	r.Mount("/api/v1", v1)
 	return v1
 }
