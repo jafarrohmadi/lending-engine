@@ -1,9 +1,10 @@
 package usecase
 
 import (
-	"github.com/crediq/core/pkg/contextdecorator"
 	"context"
 	"fmt"
+	"github.com/crediq/core/internal/pkg/core-engine/domain/aggregate"
+	"github.com/crediq/core/pkg/contextdecorator"
 	"time"
 
 	"github.com/crediq/core/internal/pkg/core-engine/application/integration"
@@ -38,16 +39,49 @@ func (u *calculateEODUsecaseImpl) Execute(ctx context.Context, now time.Time) er
 	}
 
 	cd := contextdecorator.NewContextDecorator()
+	var failures []EODAccountFailure
 	for _, acc := range accounts {
 		// Each account is processed inside its own company, so a system-wide run (scheduler)
 		// never reads or writes across companies within one account's transaction.
 		accountCtx := cd.SetCompanyIDCtx(ctx, acc.CompanyID)
+		// One account failing must not stop the others: each has its own transaction, so the
+		// ones that succeeded stay committed, and the failures are reported together.
 		if err := u.ExecuteForAccount(accountCtx, acc.ID, now); err != nil {
-			return fmt.Errorf("failed to execute EOD for account %s: %w", acc.ID, err)
+			failures = append(failures, EODAccountFailure{AccountID: acc.ID, Err: err})
 		}
+	}
+	if len(failures) > 0 {
+		return &EODBatchError{Total: len(accounts), Failures: failures}
 	}
 
 	return nil
+}
+
+// EODAccountFailure is one account that could not be processed.
+type EODAccountFailure struct {
+	AccountID string
+	Err       error
+}
+
+// EODBatchError is returned by Execute when at least one account failed. The accounts that did
+// not fail were processed and committed.
+type EODBatchError struct {
+	Total    int
+	Failures []EODAccountFailure
+}
+
+func (e *EODBatchError) Succeeded() int { return e.Total - len(e.Failures) }
+
+func (e *EODBatchError) Error() string {
+	return fmt.Sprintf("EOD failed for %d of %d accounts (first: account %s: %v)", len(e.Failures), e.Total, e.Failures[0].AccountID, e.Failures[0].Err)
+}
+
+func (e *EODBatchError) Unwrap() []error {
+	errs := make([]error, len(e.Failures))
+	for i, f := range e.Failures {
+		errs[i] = fmt.Errorf("account %s: %w", f.AccountID, f.Err)
+	}
+	return errs
 }
 
 func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, accountID string, now time.Time) error {
@@ -95,7 +129,10 @@ func (u *calculateEODUsecaseImpl) ExecuteForAccount(ctx context.Context, account
 					unbilledTxns = append(unbilledTxns, txn)
 				}
 			}
-			newStmt := account.GenerateBillingStatement(now, unbilledTxns)
+			var newStmt *entity.BillingStatement
+			if !aggregate.HasStatementOnDay(statements, now) {
+				newStmt = account.GenerateBillingStatement(now, unbilledTxns)
+			}
 			if newStmt != nil {
 				if err := uow.StatementRepo().Create(ctx, newStmt); err != nil {
 					return fmt.Errorf("failed to save new statement: %w", err)

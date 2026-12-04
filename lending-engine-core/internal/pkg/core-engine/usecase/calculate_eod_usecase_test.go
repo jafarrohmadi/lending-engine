@@ -1,6 +1,8 @@
 package usecase_test
 
 import (
+	"errors"
+	"github.com/crediq/core/pkg/contextdecorator"
 	"context"
 	"testing"
 	"time"
@@ -174,4 +176,44 @@ func TestCalculateEODUsecase_ExecuteForAccount(t *testing.T) {
 			outboxRepo.AssertExpectations(t)
 		})
 	}
+}
+
+// fakeTxManager runs the closure against the given unit of work and returns its error, like the
+// real transaction manager does.
+type fakeTxManager struct{ uow repository.UnitOfWork }
+
+func (f fakeTxManager) ExecuteInTx(_ context.Context, fn func(repository.UnitOfWork) error) error {
+	return fn(f.uow)
+}
+func (f fakeTxManager) ReadOnlyUOW() repository.UnitOfWork { return f.uow }
+
+// One account failing must not stop the rest, and the failure must be reported.
+func TestCalculateEODUsecase_Execute_ContinuesPastFailedAccounts(t *testing.T) {
+	mapper := integration.NewOutboxMapper(integration.DefaultMappers()...)
+	now := time.Date(2026, 7, 8, 10, 0, 0, 0, time.UTC)
+
+	accounts := []aggregate.CreditAccount{
+		{ID: "acc-bad", CompanyID: "comp-1"},
+		{ID: "acc-ok-1", CompanyID: "comp-1"},
+		{ID: "acc-ok-2", CompanyID: "comp-2"},
+	}
+	uow, accountRepo := &mocks.UnitOfWork{}, &mocks.AccountRepository{}
+	accountRepo.On("ListActiveAccounts", mock.Anything).Return(accounts, nil)
+	uow.On("AccountRepo").Return(accountRepo)
+
+	var attempted, tenants []string
+	accountRepo.On("GetByIDForUpdate", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		attempted = append(attempted, args.String(1))
+		tenants = append(tenants, contextdecorator.NewContextDecorator().GetCompanyIDCtx(args.Get(0).(context.Context)))
+	}).Return((*aggregate.CreditAccount)(nil), errors.New("row is locked"))
+
+	err := usecase.NewCalculateEODUsecase(fakeTxManager{uow}, mapper).Execute(context.Background(), now)
+
+	var batch *usecase.EODBatchError
+	assert.ErrorAs(t, err, &batch)
+	assert.Equal(t, []string{"acc-bad", "acc-ok-1", "acc-ok-2"}, attempted, "every account was attempted")
+	assert.Equal(t, []string{"comp-1", "comp-1", "comp-2"}, tenants, "each account ran inside its own company")
+	assert.Equal(t, 3, batch.Total)
+	assert.Len(t, batch.Failures, 3)
+	assert.Equal(t, 0, batch.Succeeded())
 }

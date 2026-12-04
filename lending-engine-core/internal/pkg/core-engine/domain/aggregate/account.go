@@ -758,8 +758,10 @@ func (c *CreditAccount) GenerateBillingStatement(now time.Time, unbilledTxns []e
 		return nil
 	}
 
-	// Check if today matches the billing cycle date
-	if now.Day() != c.BillingCycleDate {
+	// Check if today is the billing day. A cycle day that does not exist this month (the 31st in
+	// April, the 29th to 31st in February) falls on the last day of the month, so the statement
+	// is not skipped.
+	if !IsBillingDay(now, c.BillingCycleDate) {
 		return nil
 	}
 
@@ -1916,4 +1918,32 @@ func ValidateRestructureOverrides(strategy, feeHandling string) error {
 		return fmt.Errorf("%w: unknown restructure fee handling %q", ErrInvalidRestructure, feeHandling)
 	}
 	return nil
+}
+
+// IsBillingDay reports whether now is the statement day for the given cycle day. When the month is
+// shorter than the cycle day, the last day of the month is the billing day.
+func IsBillingDay(now time.Time, cycleDay int) bool {
+	if cycleDay <= 0 {
+		return false
+	}
+	lastDay := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, now.Location()).Day()
+	billingDay := cycleDay
+	if billingDay > lastDay {
+		billingDay = lastDay
+	}
+	return now.Day() == billingDay
+}
+
+// HasStatementOnDay reports whether a statement was already issued on the same calendar day as now.
+// EOD can run more than once on a day (manual trigger, queue redelivery); a second run must not
+// issue a second statement.
+func HasStatementOnDay(statements []entity.BillingStatement, now time.Time) bool {
+	y, m, d := now.Date()
+	for _, st := range statements {
+		sy, sm, sd := st.StatementDate.In(now.Location()).Date()
+		if sy == y && sm == m && sd == d {
+			return true
+		}
+	}
+	return false
 }
