@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VaultCard Corporate VCC — LendingEngine Skeleton App 2</title>
+  <title>VaultCard Corporate VCC — LendingEngine</title>
   <link
     rel="icon"
     type="image/svg+xml"
@@ -11,122 +11,125 @@
   />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
-    body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
   </style>
 </head>
-<body class="bg-[#F7F8FA] text-[#0F172A] min-h-screen antialiased selection:bg-[#2563EB]/20 selection:text-[#2563EB]">
-  <!-- Unified Top Bar -->
-  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
+<body class="bg-[#FAFAFA] text-[#09090B] min-h-[100dvh] antialiased selection:bg-[#09090B] selection:text-white">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E4E4E7]">
     <div class="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
         <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 shrink-0" aria-hidden="true">
           <rect width="36" height="36" rx="9" fill="#111827"/>
           <path d="M10.5 11V25H18.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M19 11H25.5M19 18H24.25M19 25H25.5" stroke="#3B82F6" stroke-width="2.8" stroke-linecap="round"/>
         </svg>
-        <div>
-          <div class="font-semibold text-sm tracking-tight leading-none flex items-center gap-2">
-            <span>LendingEngine</span>
-            <span class="text-slate-300">/</span>
-            <span class="text-[#2563EB]">VaultCard VCC</span>
-          </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Skeleton Crew App 2 · Corporate Virtual Credit Cards</div>
+        <div class="flex items-center gap-2 text-sm truncate">
+          <a href="/" class="font-semibold tracking-tight text-[#09090B]">LendingEngine</a>
+          <span class="text-[#D4D4D8]">/</span>
+          <span class="text-[#52525B] font-medium truncate">VaultCard VCC</span>
         </div>
       </div>
-      <nav class="flex items-center gap-1.5 text-xs">
-        <a href="/" class="px-3 py-1.5 rounded-md border border-[#E5E7EB] hover:bg-slate-50 font-medium text-slate-600 transition-colors">Core Console</a>
-        <a href="/bnpl/" class="px-3 py-1.5 rounded-md border border-[#E5E7EB] hover:bg-slate-50 font-medium text-slate-600 transition-colors">App 1: BNPL</a>
-        <span class="px-3 py-1.5 rounded-md bg-[#111827] text-white font-semibold">App 2: VCC</span>
-        <a href="/docs" target="_blank" rel="noreferrer" class="px-3 py-1.5 rounded-md text-[#2563EB] hover:bg-blue-50 font-medium transition-colors">API Docs</a>
+
+      <nav class="flex items-center gap-5 text-xs">
+        <a href="/" class="text-[#71717A] hover:text-[#09090B] transition-colors">Console</a>
+        <a href="/bnpl/" class="text-[#71717A] hover:text-[#09090B] transition-colors">BNPL</a>
+        <span class="font-semibold text-[#09090B] border-b-2 border-[#09090B] py-4 -my-4">VCC</span>
+        <a href="/docs" target="_blank" rel="noreferrer" class="text-[#71717A] hover:text-[#09090B] transition-colors">API Docs ↗</a>
       </nav>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-5 py-8 grid lg:grid-cols-12 gap-8">
-    <!-- Left: Virtual Card & Controls -->
-    <section class="lg:col-span-7 space-y-6">
-      <!-- Realistic Virtual Card Visual -->
-      <div class="rounded-2xl bg-gradient-to-br from-[#111827] via-[#131C31] to-[#0B1120] border border-slate-800 p-6 shadow-lg relative overflow-hidden text-white">
-        <div class="flex items-center justify-between">
-          <div class="text-xs mono uppercase tracking-widest text-blue-300">VaultCard · Revolving Corporate Line</div>
-          <span id="cardStatus" class="text-[11px] mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">NOT ISSUED</span>
+  <main class="max-w-6xl mx-auto px-5 py-10 grid lg:grid-cols-12 gap-10 items-start">
+    <!-- Left: Corporate Card & Controls -->
+    <section class="lg:col-span-7 space-y-8">
+      <div class="flex items-end justify-between gap-4 border-b border-[#E4E4E7] pb-5">
+        <div>
+          <div class="text-[11px] mono uppercase tracking-[0.12em] text-[#71717A]">Application 02 · Revolving Corporate Line</div>
+          <h1 class="text-2xl font-semibold tracking-[-0.025em] mt-1">VaultCard Issuing</h1>
         </div>
-        <div class="mt-7 mb-6">
-          <div id="cardNumber" class="text-xl sm:text-2xl mono tracking-[0.18em] font-semibold text-white">4532 •••• •••• 9012</div>
-          <div id="cardAccountId" class="text-[11px] mono text-slate-400 mt-1">Issue a virtual card below to allocate a live STATEMENT_BASED credit line</div>
+        <span class="text-[11px] mono text-[#71717A]">STATEMENT_BASED · 21% p.a.</span>
+      </div>
+
+      <!-- Matte Architectural Virtual Card -->
+      <div class="rounded-xl bg-[#09090B] border border-[#27272A] p-6 text-white">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] mono uppercase tracking-[0.14em] text-[#A1A1AA]">VaultCard Corporate</span>
+          <span id="cardStatus" class="text-[11px] mono text-[#A1A1AA]">NOT ISSUED</span>
+        </div>
+        <div class="mt-8 mb-7">
+          <div id="cardNumber" class="text-xl sm:text-2xl mono tracking-[0.18em] font-medium text-white">4532 •••• •••• 9012</div>
+          <div id="cardAccountId" class="text-[11px] mono text-[#71717A] mt-1.5">Issue a card below to allocate a revolving credit account</div>
         </div>
         <div class="grid grid-cols-3 gap-4 pt-4 border-t border-white/10 text-xs">
           <div>
-            <div class="text-slate-400 text-[10px] uppercase">Cardholder</div>
-            <div id="cardHolderDisplay" class="font-semibold mt-0.5">PT Nusantara Ops</div>
+            <div class="text-[#71717A] text-[10px] uppercase tracking-wider">Cardholder</div>
+            <div id="cardHolderDisplay" class="font-medium mt-0.5 text-white">PT Nusantara Ops</div>
           </div>
           <div>
-            <div class="text-slate-400 text-[10px] uppercase">Credit Limit</div>
-            <div id="cardLimitDisplay" class="mono font-bold text-blue-300 mt-0.5">Rp 25.000.000</div>
+            <div class="text-[#71717A] text-[10px] uppercase tracking-wider">Credit Limit</div>
+            <div id="cardLimitDisplay" class="mono font-medium text-white mt-0.5">Rp 25.000.000</div>
           </div>
           <div>
-            <div class="text-slate-400 text-[10px] uppercase">Available</div>
-            <div id="cardAvailDisplay" class="mono font-bold text-emerald-400 mt-0.5">Rp 25.000.000</div>
+            <div class="text-[#71717A] text-[10px] uppercase tracking-wider">Available</div>
+            <div id="cardAvailDisplay" class="mono font-medium text-emerald-400 mt-0.5">Rp 25.000.000</div>
           </div>
         </div>
       </div>
 
-      <!-- Step 1: Issue Corporate Card -->
-      <div class="bg-white rounded-xl border border-[#E5E7EB] p-6 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h1 class="text-base font-semibold tracking-tight">1. Issue Revolving Corporate Card</h1>
-          <span class="text-[11px] mono px-2.5 py-1 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200/80">STATEMENT_BASED · 21% p.a.</span>
-        </div>
+      <!-- Card Issuance & Controls -->
+      <div class="rounded-lg bg-white border border-[#E4E4E7] p-5 space-y-4">
+        <div class="text-[11px] mono uppercase tracking-[0.1em] text-[#71717A]">Card Issuance &amp; Controls</div>
         <div class="grid sm:grid-cols-3 gap-3 text-xs">
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Department / Holder</label>
-            <input id="holderInput" value="ops-cloud-infra" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#2563EB]" />
+            <label class="block text-[11px] font-medium text-[#52525B] mb-1">Department / Holder</label>
+            <input id="holderInput" value="ops-cloud-infra" class="w-full h-9 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] focus:outline-none focus:bg-white focus:border-[#09090B] transition-colors" />
           </div>
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Credit Limit (IDR)</label>
-            <input id="limitInput" type="number" value="25000000" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
+            <label class="block text-[11px] font-medium text-[#52525B] mb-1">Credit Limit (IDR)</label>
+            <input id="limitInput" type="number" value="25000000" class="w-full h-9 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] mono focus:outline-none focus:bg-white focus:border-[#09090B] transition-colors" />
           </div>
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Core API Base URL</label>
-            <input id="apiBase" value="" placeholder="(same origin)" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
+            <label class="block text-[11px] font-medium text-[#52525B] mb-1">API Base URL</label>
+            <input id="apiBase" value="" placeholder="(same origin)" class="w-full h-9 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] mono focus:outline-none focus:bg-white focus:border-[#09090B] transition-colors" />
           </div>
         </div>
         <div class="grid sm:grid-cols-2 gap-3 text-xs">
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Treasury (OPS) Email</label>
-            <input id="authEmail" value="" placeholder="Enter operator email" autocomplete="username" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
+            <label class="block text-[11px] font-medium text-[#52525B] mb-1">Operator Email</label>
+            <input id="authEmail" value="" placeholder="Enter operator email" autocomplete="username" class="w-full h-9 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] mono focus:outline-none focus:bg-white focus:border-[#09090B] transition-colors" />
           </div>
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Password</label>
-            <input id="authPassword" type="password" value="" autocomplete="current-password" placeholder="Enter password" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
+            <label class="block text-[11px] font-medium text-[#52525B] mb-1">Password</label>
+            <input id="authPassword" type="password" value="" autocomplete="current-password" placeholder="Enter password" class="w-full h-9 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] mono focus:outline-none focus:bg-white focus:border-[#09090B] transition-colors" />
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5 pt-1">
-          <button id="issueBtn" class="px-5 py-2.5 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white font-semibold text-xs transition disabled:opacity-50">
-            Issue Live Virtual Card →
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E4E4E7]">
+          <button id="issueBtn" class="h-9 px-4 rounded-md bg-[#09090B] hover:bg-[#27272A] text-white font-medium text-xs transition-colors disabled:opacity-40">
+            Issue Virtual Card →
           </button>
-          <button id="freezeBtn" disabled class="px-4 py-2.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
-            Freeze Card
+          <button id="freezeBtn" disabled class="h-9 px-3.5 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[#09090B] text-xs font-medium transition-colors disabled:opacity-35 disabled:cursor-not-allowed">
+            Freeze
           </button>
-          <button id="unfreezeBtn" disabled class="px-4 py-2.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
-            Unfreeze Card
+          <button id="unfreezeBtn" disabled class="h-9 px-3.5 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[#09090B] text-xs font-medium transition-colors disabled:opacity-35 disabled:cursor-not-allowed">
+            Unfreeze
           </button>
         </div>
       </div>
 
-      <!-- Step 2: Two-Phase Merchant Drawdown (Authorize & Settle) -->
-      <div class="bg-white rounded-xl border border-[#E5E7EB] p-6 shadow-sm space-y-4">
+      <!-- Two-Phase Merchant Drawdown -->
+      <div class="rounded-lg bg-white border border-[#E4E4E7] p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-semibold tracking-tight">2. Two-Phase Merchant Swipe (Auth &amp; Settle)</h2>
-          <span class="text-[11px] mono text-slate-500">POST /drawdowns/authorize → /settle</span>
+          <div class="text-[11px] mono uppercase tracking-[0.1em] text-[#71717A]">Two-Phase Drawdown</div>
+          <span class="text-[11px] mono text-[#71717A]">/drawdowns/authorize → /settle</span>
         </div>
         <div class="grid sm:grid-cols-2 gap-3 text-xs">
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Merchant</label>
-            <select id="merchantSelect" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#2563EB]">
+            <label class="block text-[11px] font-medium text-[#52525B] mb-1">Merchant</label>
+            <select id="merchantSelect" class="w-full h-9 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] focus:outline-none focus:bg-white focus:border-[#09090B] transition-colors">
               <option value="AWS Singapore Cloud">AWS Singapore Cloud</option>
               <option value="Figma Enterprise Seat">Figma Enterprise Seat</option>
               <option value="Garuda Corporate Travel">Garuda Corporate Travel</option>
@@ -134,47 +137,45 @@
             </select>
           </div>
           <div>
-            <label class="block text-[11px] font-medium text-slate-600 mb-1">Charge Amount (IDR)</label>
-            <input id="swipeAmount" type="number" value="3500000" class="w-full h-9 px-3 rounded-lg bg-[#F7F8FA] border border-[#E5E7EB] text-[#0F172A] mono focus:outline-none focus:bg-white focus:border-[#2563EB]" />
+            <label class="block text-[11px] font-medium text-[#52525B] mb-1">Charge Amount (IDR)</label>
+            <input id="swipeAmount" type="number" value="3500000" class="w-full h-9 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] mono focus:outline-none focus:bg-white focus:border-[#09090B] transition-colors" />
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5 pt-1">
-          <button id="authBtn" disabled class="px-5 py-2.5 rounded-lg bg-[#2563EB] text-white hover:bg-blue-700 font-semibold text-xs transition disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-[#E5E7EB] disabled:cursor-not-allowed">
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E4E4E7]">
+          <button id="authBtn" disabled class="h-9 px-4 rounded-md bg-[#09090B] hover:bg-[#27272A] text-white font-medium text-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed">
             1. Authorize Hold
           </button>
-          <button id="settleBtn" disabled class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-[#E5E7EB] disabled:cursor-not-allowed">
-            2. Settle Pending Drawdown
+          <button id="settleBtn" disabled class="h-9 px-4 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[#09090B] font-medium text-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed">
+            2. Settle Drawdown
           </button>
-          <span id="pendingLabel" class="text-[11px] mono text-slate-500"></span>
+          <span id="pendingLabel" class="text-[11px] mono text-[#71717A] ml-1"></span>
         </div>
       </div>
     </section>
 
-    <!-- Right: Live API & Shared Double-Entry Ledger Trace -->
-    <aside class="lg:col-span-5 space-y-5">
-      <div class="bg-[#11131A] text-slate-100 rounded-xl border border-[#1E2230] p-5 shadow-sm space-y-4">
-        <div class="flex items-center justify-between">
+    <!-- Right: Light-Surface API Audit Inspector -->
+    <aside class="lg:col-span-5 lg:sticky lg:top-20">
+      <div class="rounded-lg bg-white border border-[#E4E4E7] overflow-hidden">
+        <div class="px-4 py-3.5 border-b border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-between gap-2">
           <div>
-            <div class="text-[11px] mono uppercase tracking-widest text-blue-400">Same Skeleton Foundation</div>
-            <h2 class="text-sm font-bold mt-0.5">Live lending-engine-core API</h2>
+            <div class="text-[10px] mono uppercase tracking-[0.12em] text-[#71717A]">Core Engine</div>
+            <h2 class="text-xs font-semibold mt-0.5 text-[#09090B]">HTTP Audit Trace</h2>
           </div>
-          <span id="connBadge" class="text-[11px] mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Not signed in</span>
+          <span id="connBadge" class="text-[11px] mono text-[#71717A]">Signed out</span>
         </div>
-        <p class="text-xs text-slate-400">
-          Shared <code class="text-blue-300">lending-engine-core</code> API (<code class="text-blue-300">STATEMENT_BASED</code>).
-        </p>
-        <div class="flex gap-2">
-          <button id="connectBtn" class="flex-1 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-200 font-bold text-xs">
-            Sign In as Treasury
+
+        <div class="p-4 border-b border-[#E4E4E7] flex gap-2">
+          <button id="connectBtn" class="flex-1 h-9 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[#09090B] font-medium text-xs transition-colors">
+            Sign In
           </button>
-          <button id="glBtn" class="px-3.5 py-2.5 rounded-xl border border-white/15 hover:bg-white/5 text-xs font-semibold">
+          <button id="glBtn" class="h-9 px-3.5 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[#09090B] text-xs font-medium transition-colors">
             Refresh GL
           </button>
         </div>
-        <div class="border-t border-white/10 pt-3">
-          <div class="text-[11px] mono uppercase tracking-wider text-slate-400 mb-2">Live HTTP Audit Trace</div>
-          <div id="traceLog" class="space-y-2 max-h-[380px] overflow-y-auto text-[11px] mono">
-            <div class="text-slate-500">Issue a virtual card to watch real-time revolving VCC calls against lending-engine-core...</div>
+
+        <div id="traceLog" class="divide-y divide-[#E4E4E7] max-h-[440px] overflow-y-auto text-[11px] mono">
+          <div class="p-4 text-[#71717A] leading-relaxed">
+            Sign in and issue a virtual card to inspect live revolving drawdown and ledger calls.
           </div>
         </div>
       </div>
@@ -188,26 +189,23 @@
     let cardLimit = 25000000;
     let availableLimit = 25000000;
     let pendingDrawdownId = '';
-    let pendingDrawdownAmt = '0'; // decimal string sent to the engine
+    let pendingDrawdownAmt = '0';
 
     const idr = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'idem-' + Date.now() + '-' + Math.random().toString(16).slice(2));
     const base = () => document.getElementById('apiBase').value.trim().replace(/\/$/, '');
-
     const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
     function addTrace(method, path, status, detail) {
       const el = document.getElementById('traceLog');
-      if (el.firstElementChild && el.firstElementChild.classList.contains('text-slate-500')) el.innerHTML = '';
+      if (el.firstElementChild && el.firstElementChild.classList.contains('text-[#71717A]')) el.innerHTML = '';
       const ok = status >= 200 && status < 300;
       const row = document.createElement('div');
-      row.className = 'p-2.5 rounded-lg bg-[#0B0F17] border border-white/10';
-      row.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="${ok ? 'text-emerald-400' : 'text-rose-400'} font-bold">${esc(method)} ${esc(path)}</span><span class="px-1.5 py-0.5 rounded ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${esc(status)}</span></div><div class="text-slate-400 mt-1 break-all">${esc(detail)}</div>`;
+      row.className = 'p-3.5 hover:bg-[#FAFAFA] transition-colors';
+      row.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="font-semibold text-[#09090B] truncate">${esc(method)} ${esc(path)}</span><span class="shrink-0 font-semibold ${ok ? 'text-emerald-700' : 'text-rose-600'}">${esc(status)}</span></div><div class="text-[#71717A] mt-1 break-all leading-relaxed">${esc(detail)}</div>`;
       el.prepend(row);
     }
 
-    // A double click sends the same request twice before the first answers. Identical mutating
-    // requests that are still in flight share one network call (and so one idempotency key).
     const inFlight = new Map();
     function api(method, path, body) {
       if (method === 'GET') return rawApi(method, path, body);
@@ -234,7 +232,7 @@
       const email = document.getElementById('authEmail').value.trim();
       const password = document.getElementById('authPassword').value;
       if (!email || !password) {
-        addTrace('POST', '/api/v1/auth/login', 0, 'Enter the treasury email and password first.');
+        addTrace('POST', '/api/v1/auth/login', 0, 'Enter operator email and password first.');
         document.getElementById('authPassword').focus();
         return false;
       }
@@ -244,19 +242,16 @@
       token = res.data.token;
       companyId = (res.data.user && res.data.user.company_id) || companyId;
       const badge = document.getElementById('connBadge');
-      badge.textContent = 'Connected · TREASURY';
-      badge.className = 'text-[11px] mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      badge.textContent = 'Connected · OPS';
+      badge.className = 'text-[11px] mono font-medium text-emerald-700';
       const connectBtn = document.getElementById('connectBtn');
-      connectBtn.textContent = 'Signed In as Treasury ✓';
+      connectBtn.textContent = 'Signed in';
       connectBtn.disabled = true;
-      connectBtn.className = 'flex-1 py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-xs cursor-default';
+      connectBtn.className = 'flex-1 h-9 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] text-[#71717A] font-medium text-xs cursor-default';
       return true;
     }
 
     async function ensureVccProduct() {
-      // The demo company's liquidity pool is created by migration 000009. Creating funding sources
-      // needs ADMIN, and these pages sign in as OPS.
-
       const list = await api('GET', '/api/v1/products');
       const targetName = 'VaultCard Corporate Revolving VCC';
       const existing = Array.isArray(list.data.data) ? list.data.data.find((p) => p.name === targetName) : null;
@@ -305,8 +300,8 @@
       document.getElementById('cardStatus').textContent = status;
       document.getElementById('cardStatus').className =
         status === 'ACTIVE'
-          ? 'text-[11px] mono px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-          : 'text-[11px] mono px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
+          ? 'text-[11px] mono font-medium text-emerald-400'
+          : 'text-[11px] mono font-medium text-amber-400';
       document.getElementById('cardLimitDisplay').textContent = idr(cardLimit);
       document.getElementById('cardAvailDisplay').textContent = idr(Math.max(0, availableLimit));
     }
@@ -320,7 +315,7 @@
     document.getElementById('issueBtn').onclick = async () => {
       const btn = document.getElementById('issueBtn');
       btn.disabled = true;
-      btn.textContent = 'Issuing via Core Engine...';
+      btn.textContent = 'Issuing...';
       try {
         if (!(await ensureAuth())) return;
         const productId = await ensureVccProduct();
@@ -345,7 +340,7 @@
         const disb = await api('POST', `/api/v1/credit-accounts/${accId}/disburse`, {});
         if (!disb.ok) return;
         document.getElementById('cardHolderDisplay').textContent = holder;
-        document.getElementById('cardAccountId').textContent = `Account ID: ${accId}`;
+        document.getElementById('cardAccountId').textContent = `Account ${accId}`;
         document.getElementById('cardNumber').textContent = `4532 •••• •••• ${accId.replace(/[^0-9]/g, '').slice(-4).padStart(4, '8')}`;
         updateCardUI('ACTIVE');
         document.getElementById('freezeBtn').disabled = false;
@@ -353,20 +348,19 @@
         document.getElementById('authBtn').disabled = false;
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Issue Live Virtual Card →';
+        btn.textContent = 'Issue Virtual Card →';
       }
     };
 
     document.getElementById('authBtn').onclick = async () => {
       if (!cardAccountId) return;
-      // Amounts go to the engine as decimal strings, exactly as typed (at most 4 decimals).
       const typed = String(document.getElementById('swipeAmount').value || '').trim();
       const amt = /^\d+(\.\d{1,4})?$/.test(typed) && Number(typed) > 0 ? typed : '3500000';
       const res = await api('POST', `/api/v1/credit-accounts/${cardAccountId}/drawdowns/authorize`, { amount: amt });
       if (res.ok && res.data && res.data.data && res.data.data.drawdown_id) {
         pendingDrawdownId = res.data.data.drawdown_id;
         pendingDrawdownAmt = amt;
-        availableLimit -= Number(amt); // display only
+        availableLimit -= Number(amt);
         updateCardUI('ACTIVE');
         document.getElementById('settleBtn').disabled = false;
         document.getElementById('pendingLabel').textContent = `Hold ${pendingDrawdownId.slice(0, 8)}… (${idr(amt)})`;
@@ -379,7 +373,7 @@
         amount: pendingDrawdownAmt,
       });
       if (res.ok) {
-        document.getElementById('pendingLabel').textContent = `Settled ${idr(pendingDrawdownAmt)} · GL posted`;
+        document.getElementById('pendingLabel').textContent = `Settled ${idr(pendingDrawdownAmt)}`;
         pendingDrawdownId = '';
         document.getElementById('settleBtn').disabled = true;
       }
